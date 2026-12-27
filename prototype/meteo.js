@@ -24,7 +24,8 @@ function bruit(x, y, z) {
   return melanger(plan(zi), plan(zi + 1), fz);
 }
 
-// nuages : couverture de 0 à 1. pluie : mm/h. hiver : ciel très nuageux, à pluie égale.
+// nuages : couverture de 0 à 1. pluie : mm/h. hiver : ciel très nuageux, à pluie égale ;
+// environ 14 % de la carte sans nuages, 32 % en gris léger et 54 % en gris dense, proche de fin décembre 2026.
 export function meteo(lon, lat, heures, hiver) {
   const x = (lon - 2) * 76 - VENT_X * heures;
   const y = (lat - 46.5) * 111 - VENT_Y * heures;
@@ -33,7 +34,7 @@ export function meteo(lon, lat, heures, hiver) {
   const humidite = 0.6 * front + 0.4 * averse;
   return {
     // Quelques trouées, pour montrer aussi la pluie sans nuages.
-    nuages: rampe(0.34, 0.64, humidite + (hiver ? 0.14 : 0)) * (1 - rampe(0.7, 0.8, bruit(x / 140, y / 140 + 20, heures / 10))),
+    nuages: (hiver ? rampe(0.12, 0.70, humidite) : rampe(0.34, 0.64, humidite)) * (1 - rampe(0.7, 0.8, bruit(x / 140, y / 140 + 20, heures / 10) - (hiver ? 0.1 : 0))),
     pluie: 480 * Math.max(0, humidite - 0.53) ** 2.5,
   };
 }
