@@ -1,10 +1,10 @@
 # Étude des données météo (étape 2)
 
-Requêtes du 27 décembre 2026. **Testé** : requête ou fichier réel ouvert par nous. **Lu** : documentation ou mesures publiées par d'autres.
+Requêtes du 27 décembre 2026, d'abord sans compte, puis avec la clé Météo-France de Noé. **Testé** : requête ou fichier réel ouvert par nous. **Lu** : documentation ou mesures publiées par d'autres.
 
 ## Recommandation
 
-Un petit service maison, avec deux sources :
+Un petit service maison, **retenu par Noé**, avec deux sources :
 
 1. **Météo-France, avec une clé gratuite gardée sur le serveur** : radar 500 m pour le passé, PIAF pour les 3 heures à venir.
 2. **Les fichiers ouverts d'Open-Meteo, sans clé** : AROME-PI, AROME et ARPEGE, pour la pluie au-delà de 3 h et pour les nuages. En secours, les mêmes modèles chez Météo-France.
@@ -13,17 +13,16 @@ Pourquoi :
 
 - PIAF part du radar et glisse vers le modèle. Sans lui, la pluie saute à « maintenant » (voir [Raccord](#raccord-entre-radar-et-prévision)).
 - LibreWXR ne prend ni le radar 500 m ni PIAF, et ne sert pas de prévision de nuages.
-- L'API radar ne donne que la dernière image : **le passé visible commence le jour où le service tourne**.
+- L'API radar ne donne que la dernière image : le service doit l'archiver. PIAF garde quatre jours d'anciennes prévisions : de quoi combler un trou, ou remplir le passé au premier démarrage.
 
-Non testé en direct, faute de clé : les API radar et PIAF. Nous avons ouvert de vrais fichiers de ces deux API, publiés dans les tests du projet [meteofrance-radar-ha](https://github.com/fabienvauchelles/meteofrance-radar-ha).
+## Décisions de Noé, 27 décembre 2026
 
-## Questions pour Noé
-
-1. **Seuils de pluie** : passer de 0,2 / 1 / 3 à **0,2 / 2,5 / 10 mm/h** ? Conseillé.
-2. **Nuages** : en hiver, presque toute la carte est grise, quel que soit le seuil. Garder un aplat unique, ou un gris plus ou moins dense selon la couverture ? Conseillé : deux densités, à essayer dans le prototype.
-3. **Service** : maison (conseillé) ou LibreWXR ?
-4. **Profondeur du passé** à conserver. Conseillé : 24 h au pas de 5 min, soit moins de 100 Mo de radar.
-5. **Usage de l'app** : personnel ou publié ? Cela décide du fond de carte.
+- Service maison.
+- Seuils de pluie : 0,2 / 2,5 / 10 mm/h.
+- Nuages : deux densités de gris, à essayer dans le prototype.
+- 24 h de passé conservées.
+- App personnelle pour le moment : OpenFreeMap reste le fond de carte.
+- À l'étape 3, limiter et optimiser les appels aux API (voir [Appels](#appels-à-prévoir-à-létape-3)).
 
 ## Réponses
 
@@ -31,22 +30,24 @@ Non testé en direct, faute de clé : les API radar et PIAF. Nous avons ouvert d
 
 | | | |
 |---|---|---|
-| Servi par l'API | oui, `api.meteofrance.fr/pro/piaf/1.0`, WCS et WMS, gratuit | testé : répond 401 sans clé |
+| Servi par l'API | oui, `api.meteofrance.fr/pro/piaf/1.0`, WCS et WMS, gratuit | testé avec la clé |
 | Format | GRIB2, grille de 0,01° (~1 km), 1651 × 1051 points, mm par 5 min | testé sur un fichier réel |
 | Pas et horizon | toutes les 5 min, de +5 à +180 min | lu, « Descriptif PIAF » sur le [portail](https://portail-api.meteofrance.fr/) |
-| Nouvelle prévision | toutes les 5 min, prête environ 9 min après | lu, meteofrance-radar-ha |
+| Nouvelle prévision | toutes les 5 min, prête 9,0 à 9,4 min après | testé, 4 relevés |
 | Taille | 3,5 Mo par échéance | testé |
 
-Le portail décrit des données « J-4 à T+3H ». D'anciennes prévisions pourraient donc combler un trou du passé. À vérifier avec la clé.
+**Combler le passé.** Le 27 décembre à 5 h UTC, toutes les prévisions depuis le 23 à 0 h étaient disponibles, sans trou. L'échéance +5 min d'une ancienne prévision ressemble assez au radar pour le remplacer : 68 % de recouvrement des zones de pluie, 15 % de surface en trop. Elle est moins juste sur les pluies fortes. À utiliser seulement là où le radar manque : 24 h demandent 288 requêtes et 1 Go.
+
+Une seule échéance par requête, et pas de compression à l'envoi (testé). L'API répond parfois « endpoint SUSPENDED » : réessayer après quelques secondes suffit.
 
 ### Radar observé
 
 | | | |
 |---|---|---|
 | Résolution et pas | 500 m (HDF5) ou 1 km (BUFR), toutes les 5 min | testé sur un fichier réel, 3472 × 3472 points |
-| Taille | 2,05 Mo par image en 500 m, soit 0,6 Go par jour | testé et lu |
-| Délai | environ 2 min après la fin des 5 min mesurées ; plus de 5 min selon Météo-France | lu, sources en désaccord |
-| Historique | aucun : « seul le produit le plus récent est disponible » | lu, documentation de l'API |
+| Taille | 1,7 à 2,1 Mo par image en 500 m, soit 0,5 à 0,6 Go par jour ; 0,5 Mo en 1 km | testé |
+| Délai | 2,1 à 2,2 min après la fin des 5 min mesurées | testé, 3 relevés |
+| Historique | aucun : seule la dernière image est servie | lu et constaté |
 
 L'API « Paquet radar » regroupe les trois dernières images de chaque quart d'heure : utile pour rattraper une image manquée. Une image compressée pèse entre 13 et 335 Ko selon la pluie (lu).
 
@@ -100,7 +101,19 @@ Mesuré sur la France, toutes les 2 h du 26 décembre 12 h au 27 décembre 2 h U
 
 Un seul épisode, assez faible : l'ordre de grandeur compte, pas la décimale. OPERA donne une valeur instantanée, le modèle un cumul sur 15 min.
 
-PIAF évite ce saut par construction : il extrapole le radar, puis passe au modèle, en général entre 45 min et 1 h 30 (lu, descriptif PIAF). Au-delà de 3 h, il s'appuie donc déjà surtout sur AROME-PI. Reste à vérifier à l'œil, avec la clé, le raccord radar–PIAF et le raccord à 3 h.
+PIAF évite ce saut : il extrapole le radar, puis passe au modèle, en général entre 45 min et 1 h 30 (lu, descriptif PIAF).
+
+![Radar et PIAF](etude-donnees/raccord-piaf.png)
+
+@@PIAF@@
+
+**À 3 h, de PIAF à AROME-PI**
+
+![PIAF puis AROME-PI](etude-donnees/raccord-3h.png)
+
+Le raccord ne se voit pas : au même instant, les deux se recouvrent à 78 % en moyenne (six cas, sur l'image 81 %). C'est plus que deux images d'AROME-PI espacées de 15 min, à 50 %. Il faut pour cela prendre le même passage d'AROME-PI que PIAF, le dernier disponible. Avec le passage précédent, on tombe à 48 %.
+
+D'AROME-PI à AROME, vers 5 h, le recouvrement est de 46 et 62 % sur deux cas : un changement visible, mais loin de « maintenant ».
 
 ### Seuils
 
@@ -108,19 +121,29 @@ PIAF évite ce saut par construction : il extrapole le radar, puis passe au mod�
 
 ![Seuils actuels et proposés](etude-donnees/seuils.png)
 
-| Niveau | Actuel | Proposé | Appui |
+| Niveau | Avant | Retenu | Appui |
 |---|---|---|---|
 | faible | 0,2 | 0,2 | le radar compte par pas de 0,12 mm/h : 0,2 écarte la plus petite valeur, souvent du bruit |
 | modérée | 1 | 2,5 | [guide de l'OMM](https://old.wmo.int/extranet/pages/prog/www/IMOP/publications/CIMO-Guide/Prelim_2018_ed/8_I_14_en_MR_clean.pdf) |
 | forte | 3 | 10 | même guide |
 
-Sur l'image radar du 30 septembre, la part « forte » passe de 10 à 4 % de la surface pluvieuse, et l'orage du Languedoc montre enfin son cœur. Dans AROME-PI, du 20 au 27 décembre, 10 mm/h n'apparaît que sur 0,05 % de la carte : le violet deviendrait rare en hiver.
+Sur l'image radar du 30 septembre, la part « forte » passe de 10 à 4 % de la surface pluvieuse, et l'orage du Languedoc montre enfin son cœur. Dans AROME-PI, du 20 au 27 décembre, 10 mm/h n'apparaît que sur 0,05 % de la carte : le violet deviendra rare en hiver.
 
 **Nuages**
 
 ![Nuages le 26 décembre 2026](etude-donnees/nuages.png)
 
-Du 20 au 27 décembre, dans AROME-PI, les nuages couvrent en moyenne 88 % de la carte au seuil de 30 %, 86 % à 50 % et 84 % à 62,5 %. Le seuil ne change presque rien : les nuages du modèle sont le plus souvent présents ou absents. Pour un seuil unique, 62,5 % (5 huitièmes du ciel) est la limite entre nuages épars et nuages fragmentés [en aviation](https://skybrary.aero/articles/meteorological-aerodrome-report-metar). Le mois de décembre est défavorable : refaire la mesure en été.
+Du 20 au 27 décembre, dans AROME-PI, les nuages couvrent en moyenne 88 % de la carte au seuil de 30 %, 86 % à 50 % et 84 % à 62,5 %. Le seuil ne change presque rien : les nuages du modèle sont le plus souvent présents ou absents. Le mois de décembre est défavorable : refaire la mesure en été.
+
+**Entre les deux gris**, un second seuil de couverture ne servirait donc à rien : 79 % de la carte dépasse déjà 95 %. Le nombre de couches sépare mieux. Proposition à essayer :
+
+| Aplat | Règle | Part de la carte, 20 au 27 décembre |
+|---|---|---|
+| aucun | couverture totale sous 30 % | 12 % |
+| gris clair | 30 % ou plus | 35 % |
+| gris dense | au moins deux couches, parmi basse, moyenne et haute, à 30 % chacune | 53 % |
+
+AROME-PI, AROME et ARPEGE donnent tous ces trois couches.
 
 ### Fond de carte
 
@@ -166,8 +189,23 @@ Projets proches :
 
 Toutes admettent un usage commercial avec mention. Un petit « i » dans un coin de la carte suffirait à les regrouper. Le prototype le fait déjà pour le fond de carte.
 
+## Appels à prévoir à l'étape 3
+
+Principe : le service appelle Météo-France, l'app n'appelle que le service. Le nombre d'appels ne dépend donc pas de l'usage de l'app.
+
+| Source | Quand | Par jour |
+|---|---|---|
+| Radar 500 m | une image toutes les 5 min, demandée 2 min 15 après l'heure de mesure | 288 images, 0,5 à 0,6 Go |
+| PIAF | seulement quand l'app est ouverte, une prévision par quart d'heure au plus | 36 requêtes et 125 Mo par prévision |
+| AROME-PI | une fois par heure, 35 min après l'heure | variables utiles seulement |
+| AROME, ARPEGE | une fois par passage | variables utiles seulement |
+
+- **PIAF à la demande** est la plus grosse économie : 125 Mo par prévision consultée, au lieu de 12 Go par jour en continu. En contrepartie, la première ouverture attend quelques secondes les échéances proches.
+- L'API radar donne l'heure de la dernière image dans une réponse de 1 Ko : la vérifier avant de télécharger.
+- Requêtes l'une après l'autre, nouvel essai espacé en cas d'erreur, rien de demandé deux fois.
+- À ce rythme, on reste très loin des quotas : quelques requêtes par minute pour 100 autorisées.
+
 ## Clé Météo-France
 
 - Elle vit sur le serveur, dans une variable d'environnement, jamais dans l'app ni dans le dépôt.
-- Elle passe dans l'en-tête `apikey`, dure environ un an, et ne couvre que les abonnements pris avant sa création (lu).
-- Abonnements : Données radar, Paquet radar, PIAF, AROME-PI, AROME.
+- Elle passe dans l'en-tête `apikey`. Un nouvel abonnement demande une nouvelle clé, et sa durée est d'environ un an (lu).
