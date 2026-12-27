@@ -166,6 +166,8 @@ Projets proches :
 
 Toutes admettent un usage commercial avec mention. Un petit « i » dans un coin de la carte suffirait à les regrouper.
 
+**À corriger dès maintenant** : le prototype est public et n'affiche pas la mention OpenStreetMap et OpenMapTiles, que ces licences exigent.
+
 ## Clé Météo-France
 
 - Elle vit sur le serveur, dans une variable d'environnement, jamais dans l'app ni dans le dépôt.
