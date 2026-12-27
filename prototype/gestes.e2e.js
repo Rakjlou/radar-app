@@ -91,6 +91,12 @@ test('tap : lieu, date et heure, puis disparition', async () => {
   assert.equal((await lire()).texte, '');
 });
 
+test('filigrane : version affichée, transparente aux gestes', async () => {
+  const { x, y, width, height } = await page.locator('#version').boundingBox();
+  assert.match(await page.locator('#version').innerText(), /^v0\.\d+$/);
+  await seulement(() => toucher({ x: x + width / 2, y: y + height / 2 }), 'texte');
+});
+
 test('le tap attend la fin du délai de double tap', async () => {
   await toucher(C);
   assert.equal((await lire()).texte, '');

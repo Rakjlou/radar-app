@@ -3,6 +3,10 @@ import { ecouterGestes } from './gestes.js';
 import { dateEtHeure, libelle, listeInstants, maintenant } from './instants.js';
 import { creerAplats, creerIcones } from './rendus.js';
 
+// Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
+const VERSION = '0.2';
+document.querySelector('#version').textContent = `v${VERSION}`;
+
 const LIEUX = [
   { nom: 'Paris', centre: [2.3522, 48.8566], zoom: 7 },
   { nom: 'Brest', centre: [-4.4861, 48.3904], zoom: 7 },

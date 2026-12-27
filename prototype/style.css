@@ -39,6 +39,17 @@ body {
 #heure :empty { display: none; }
 #heure:not(:has(:not(:empty))) { display: none; }
 
+/* Sous les sources : les panneaux s'ouvrent en bas et ne le cachent pas. */
+#version {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 42px);
+  left: 12px;
+  color: rgb(38 49 61 / .55);
+  font-size: 11px;
+  text-shadow: 0 0 3px #fff;
+  pointer-events: none;
+}
+
 #point {
   width: 14px;
   height: 14px;

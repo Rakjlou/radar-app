@@ -15,4 +15,6 @@ npm run test:gestes   # demande Playwright et son Chromium
 - `main.js` : carte, lieux, effet des gestes et réglages du prototype.
 - `gestes.e2e.js` : gestes tactiles simulés dans Chromium.
 
+Le filigrane affiche `VERSION`, définie dans `main.js` : `0.<numéro de la PR>`, à changer à chaque PR.
+
 Le bouton en haut à droite ouvre les réglages : le rendu et les points [proposé] du §2, tous désactivés au départ.
