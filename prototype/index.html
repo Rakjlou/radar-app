@@ -6,7 +6,15 @@
   <meta name="robots" content="noindex">
   <title>Radar météo, prototype</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css">
+  <script>
+    // Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
+    // Elle est aussi dans l'adresse de chaque fichier, pour ne jamais mélanger deux versions en cache.
+    const VERSION = '0.3';
+    const MODULES = ['main', 'gestes', 'instants', 'meteo', 'rendus'];
+    const imports = Object.fromEntries(MODULES.map((nom) => [`./${nom}.js`, `./${nom}.js?v=${VERSION}`]));
+    document.write(`<link rel="stylesheet" href="style.css?v=${VERSION}">
+      <script type="importmap">${JSON.stringify({ imports })}<\/script>`);
+  </script>
 </head>
 <body>
   <div id="map"></div>
@@ -60,6 +68,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="main.js"></script>
+  <script type="module">import './main.js';</script>
 </body>
 </html>
