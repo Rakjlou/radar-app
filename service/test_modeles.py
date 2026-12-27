@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 import pytest
-from omfiles import OmFileReader, OmFileWriter
+from omfiles import OmFileWriter
 from PIL import Image
 
 import grille
@@ -21,6 +21,19 @@ def ecrire_om(chemin, champs, emprise):
     ]
     enfants.append(fichier.write_scalar(f"GEOGCRS[USAGE[BBOX[{emprise}]]]", name="crs_wkt"))
     fichier.close(fichier.write_group("", children=enfants))
+
+
+class FichierLocal:
+    """Remplace FichierDistant : le même fichier, quelle que soit l'adresse."""
+
+    def __init__(self, chemin):
+        self.blocs = {0: chemin.read_bytes()}
+
+    def size(self, path):
+        return len(self.blocs[0])
+
+    def cat_file(self, path, start, end):
+        return self.blocs[0][start:end]
 
 
 def test_seuil_nuages():
@@ -50,8 +63,10 @@ def test_position(tmp_path, monkeypatch, lon, lat):
     champ[round((lat - 38) * 10), round((lon + 12) * 10)] = 10
     champs = {"precipitation": champ} | {f"cloud_cover_{c}": champ * 10 for c in ("low", "mid", "high")}
     ecrire_om(tmp_path / "essai.om", champs, "38.0,-12.0,53.0,16.0")
-    monkeypatch.setattr(modeles, "ouvrir", lambda adresse: OmFileReader(str(tmp_path / "essai.om")))
-    pluie, nuages = modeles.convertir("arpege", PASSAGE, INSTANT)
+    monkeypatch.setattr(modeles, "FichierDistant", lambda adresse: FichierLocal(tmp_path / "essai.om"))
+    champs, octets = modeles.telecharger("arpege", PASSAGE, INSTANT)
+    pluie, nuages = modeles.convertir("arpege", champs)
+    assert octets == (tmp_path / "essai.om").stat().st_size
 
     assert pluie.shape == (1390, 1460) and nuages.shape == (695, 730, 3)
     for niveaux, zoom in (pluie, 7), (nuages[:, :, 1], 6):
@@ -71,8 +86,9 @@ def test_pluie_par_heure(tmp_path, monkeypatch, source, mm_h):
         f"cloud_cover_{c}": np.full((16, 29), part) for c, part in (("low", 50), ("mid", 0), ("high", 0))
     }
     ecrire_om(tmp_path / "essai.om", champs, "38.0,-12.0,53.0,16.0")
-    monkeypatch.setattr(modeles, "ouvrir", lambda adresse: OmFileReader(str(tmp_path / "essai.om")))
-    pluie, nuages = modeles.convertir(source, PASSAGE, INSTANT)
+    monkeypatch.setattr(modeles, "FichierDistant", lambda adresse: FichierLocal(tmp_path / "essai.om"))
+    champs, _ = modeles.telecharger(source, PASSAGE, INSTANT)
+    pluie, nuages = modeles.convertir(source, champs)
     assert (pluie == grille.coder_pluie(mm_h)).all()
     assert (nuages == [8, 0, 0]).all()
 

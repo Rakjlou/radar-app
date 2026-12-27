@@ -6,7 +6,26 @@
 - `radar.py` : dernière mosaïque radar, ramenée sur la grille.
 - `modeles.py` : AROME-PI, AROME et ARPEGE, lus par blocs de 256 Ko dans les [fichiers ouverts d'Open-Meteo](https://github.com/open-meteo/open-data), sans clé.
 - `piaf.py` : prévision de pluie PIAF des 3 prochaines heures, chargée à l'ouverture de l'app.
-- `archive.py` : noms, enregistrement et liste des images.
+- `archive.py` : noms, enregistrement et liste des images ; `choisir` donne celles à montrer.
+- `programme.py` : lance chaque source à son heure, comble les 24 h passées et supprime le reste.
+
+## Lancer
+
+```sh
+METEOFRANCE_API_KEY=… uv run python programme.py DOSSIER
+```
+
+Un fil par source ; `programme.lancer(dossier)` les démarre et rend la main. Un démarrage à vide télécharge environ 1,3 Go. Après un arrêt, seules les images qui manquent sont demandées.
+
+| Source | Quand |
+|---|---|
+| Radar | 2 min 15 après chaque multiple de 5 min, puis toutes les 30 s tant que l'image manque |
+| AROME-PI, AROME, ARPEGE | 35 min, 2 h 55 et 3 h 40 après l'heure du passage, puis toutes les 5 min ; ARPEGE de +45 à +102 h |
+| Passé sans radar | échéance +5 min d'anciennes prévisions PIAF, 40 demandes par minute au plus |
+| Passé sans nuages | passage AROME-PI de l'heure pleine précédente |
+| Nettoyage | tous les quarts d'heure |
+
+Après une erreur, une source attend 30 s, puis deux fois plus à chaque nouvel échec, jusqu'à 15 min. Une image introuvable (404) du passé est redemandée après un temps égal à son âge.
 
 ## Archive
 
@@ -14,9 +33,18 @@ Une image est un fichier, et sa présence est la seule mémoire du service. Date
 
 - `pluie/20261227T1345-radar.webp` : instant et source ;
 - `pluie/20261227T1345-piaf-20261227T1330.webp` : instant, source et heure de la prévision ;
+- `pluie/20261227T1345-piaf-passe-20261227T1340.webp` : ancienne prévision PIAF qui comble un trou du radar ;
 - `nuages/20261227T1345-arome-pi-20261227T1200.webp`.
 
 Toutes les conversions passent par le fil unique `archive.CONVERSION` : une seule image se calcule à la fois.
+
+`archive.choisir(dossier, maintenant)` retient une image par instant, de −24 h à +96 h :
+
+- pluie passée : radar, sinon PIAF ;
+- pluie à venir : PIAF si sa prévision a moins de 30 min, sinon AROME-PI, AROME, puis ARPEGE ;
+- nuages : AROME-PI, AROME, puis ARPEGE.
+
+Le nettoyage garde ces images, celles écrites depuis moins d'une heure, et les échéances à venir du dernier passage de chaque source, qui seraient sinon redemandées.
 
 ## PIAF
 
