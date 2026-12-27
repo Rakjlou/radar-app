@@ -250,6 +250,14 @@ map.on('load', () => {
         lueur.className = 'confirme';
       }, DUREE_LUEUR);
     },
+    swipe(direction) {
+      montrerInfo();
+      if (direction === 'haut') {
+        dessinerLieux();
+        return ouvrirAjout();
+      }
+      allerAuLieu((etat.lieu + (direction === 'gauche' ? 1 : LIEUX.length - 1)) % LIEUX.length);
+    },
     deuxDoigts(actif) {
       for (const geste of [map.dragPan, map.touchZoomRotate]) actif ? geste.enable() : geste.disable();
     },
@@ -260,8 +268,9 @@ map.on('load', () => {
         px = versPx(etat.instant);
         dessiner();
       },
+      // On déplace la frise sous le doigt : vers la gauche, le futur arrive.
       glisse(dx) {
-        px = Math.min(versPx(instants.length - 1), Math.max(versPx(0), px + dx));
+        px = Math.min(versPx(instants.length - 1), Math.max(versPx(0), px - dx));
         allerAInstant(versInstant(px));
       },
       fin(annule) {
@@ -289,7 +298,7 @@ map.on('load', () => {
 
   hiver.addEventListener('change', dessiner);
   document.querySelector('#ouvrir-reglages').addEventListener('click', () => dialogues.reglages.showModal());
-  // Provisoire : l'accès à l'ajout de lieu reste à trouver.
+  // Provisoire : second accès à l'ajout de lieu, en plus du swipe vers le haut.
   document.querySelector('#ouvrir-ajout').addEventListener('click', () => {
     dialogues.reglages.close();
     montrerInfo();

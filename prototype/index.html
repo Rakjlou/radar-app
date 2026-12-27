@@ -9,7 +9,7 @@
   <script>
     // Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
     // Elle est aussi dans l'adresse de chaque fichier, pour ne jamais mélanger deux versions en cache.
-    const VERSION = '0.11';
+    const VERSION = '0.12';
     const MODULES = ['main', 'ajout', 'gestes', 'instants', 'meteo', 'motif', 'recherche'];
     const imports = Object.fromEntries(MODULES.map((nom) => [`./${nom}.js`, `./${nom}.js?v=${VERSION}`]));
     document.write(`<link rel="stylesheet" href="style.css?v=${VERSION}">
@@ -27,7 +27,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
   </button>
 
-  <!-- Propre au prototype : accès provisoire à l'ajout de lieu, et scène très nuageuse pour juger les gris. -->
+  <!-- Propre au prototype : second accès provisoire à l'ajout de lieu, et scène très nuageuse pour juger les gris. -->
   <dialog id="reglages" closedby="any" aria-labelledby="titre-reglages">
     <form method="dialog">
       <header><h2 id="titre-reglages">Réglages du prototype</h2><button>Fermer</button></header>

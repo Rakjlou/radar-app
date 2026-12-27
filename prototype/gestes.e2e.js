@@ -54,9 +54,25 @@ const bouger = (...points) => envoyer('touchMove', ...points);
 const lever = (...leves) => envoyer('touchEnd', ...leves); // sans argument : tous les doigts
 const plus = ({ x, y }, dx, dy) => ({ x: x + dx, y: y + dy });
 
+// Geste daté : [position, ms depuis le début]. L'horodatage est imposé, la lenteur de la machine n'y change rien.
+async function suivre(...points) {
+  const debut = Date.now() / 1000;
+  const dater = (type, t, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: debut + t / 1000 });
+  for (const [i, [{ x, y }, t]] of points.entries()) await dater(i ? 'touchMove' : 'touchStart', t, { x, y, id: 0 });
+  await dater('touchEnd', points.at(-1)[1] + 5);
+}
+// Geste bref, levé en pleine vitesse.
+async function swiper(de, dx, dy, pas = 5) {
+  await suivre([de, 0], ...Array.from({ length: pas }, (_, i) => [plus(de, dx * (i + 1) / pas, dy * (i + 1) / pas), 20 * (i + 1)]));
+}
+// Glissement posé : le doigt part, dépasse la durée d'un swipe, puis parcourt la distance.
 async function glisser(de, dx, dy, pas = 10) {
+  const r = 12 / Math.hypot(dx, dy);
+  const debut = plus(de, dx * r, dy * r);
   await poser(de);
-  for (let i = 1; i <= pas; i++) await bouger(plus(de, dx * i / pas, dy * i / pas));
+  await bouger(debut);
+  await attendre(520);
+  for (let i = 0; i <= pas; i++) await bouger(plus(debut, dx * i / pas, dy * i / pas));
   await lever();
 }
 async function toucher(p) {
@@ -141,10 +157,13 @@ test('second tap tenu : rien, surtout pas de sauvegarde', () => seulement(async 
 test('glisser : un seul effet, choisi au départ et gardé jusqu\'au bout', async () => {
   const chemin = async (...points) => {
     await poser(T);
-    for (const [dx, dy] of points) await bouger(plus(T, dx, dy));
+    for (const [i, [dx, dy]] of points.entries()) {
+      await bouger(plus(T, dx, dy));
+      if (!i) await attendre(520);
+    }
     await lever();
   };
-  await seulement(() => chemin([20, 5], [40, 60], [60, -150]), 'instant', 'texte', 'ligne');
+  await seulement(() => chemin([20, 5], [30, 60], [120, -150]), 'instant', 'texte', 'ligne');
   await seulement(() => chemin([5, 20], [90, 40], [-140, 60]), 'zoom');
 });
 for (const [nom, dx, dy, champs] of [
@@ -156,11 +175,42 @@ for (const [nom, dx, dy, champs] of [
 }
 test('hésitation sous le seuil du choix : rien', () => seulement(() => glisser(C, 14, 14)));
 
+test('swipes horizontaux : lieu suivant puis précédent, sans toucher au temps', async () => {
+  const { apres } = await seulement(() => swiper(C, -140, 15), 'lieu', 'centre');
+  assert.equal(apres.lieu, 1);
+  await seulement(() => swiper(C, 140, -15), 'lieu', 'centre');
+  assert.equal((await lire()).lieu, 0);
+});
+test('swipe plus long que l\'attente : le temps revient, le lieu change', () => seulement(() =>
+  suivre(...Array.from({ length: 9 }, (_, i) => [plus(C, -25 * i, 0), 45 * i])), 'lieu', 'centre'));
+test('glissement bref mais arrêté avant le lever : le temps, pas le lieu', () => seulement(() =>
+  suivre([C, 0], [plus(C, -20, 0), 210], [plus(C, -60, 0), 250], [plus(C, -100, 0), 290], [plus(C, -101, 0), 440], [plus(C, -101, 0), 480]),
+'instant', 'texte', 'ligne'));
+test('long glissement levé en pleine vitesse : le temps, pas le lieu', () => seulement(async () => {
+  await glisser(C, -150, 0, 3);
+}, 'instant', 'texte', 'ligne'));
+for (const [sens, dx, suite] of [['suivant', -140, [1, 2, 0, 1]], ['précédent', 140, [2, 1, 0, 2]]]) {
+  test(`liste circulaire : swipes enchaînés (${sens})`, async () => {
+    const vus = [];
+    for (const _ of suite) {
+      await swiper(C, dx, 0, 3);
+      vus.push((await lire()).lieu);
+    }
+    assert.deepEqual(vus, suite);
+    await repos();
+    const { centre, cadrages } = await lire();
+    assert.deepEqual(centre, JSON.parse(cadrages)[suite.at(-1)].centre.map((v) => +v.toFixed(3)));
+  });
+}
+test('swipe vers le haut : ajout de lieu', () => seulement(() => swiper(C, 10, -160), 'ajout'));
+test('geste rapide vers le bas : zoom', () => seulement(() => swiper(C, 0, 160), 'zoom'));
+test('swipe trop court : rien', () => seulement(() => swiper(C, -40, 0)));
+
 test('zoom : vers le bas on agrandit, vers le haut on réduit, autour du centre', async () => {
   const { avant, apres } = await seulement(() => glisser(T, 5, 160), 'zoom');
-  assert.ok(apres.zoom > avant.zoom + 1 && apres.zoom < avant.zoom + 1.25, `${apres.zoom}`);
+  assert.ok(apres.zoom > avant.zoom + 1 && apres.zoom < avant.zoom + 1.3, `${apres.zoom}`);
   await seulement(() => glisser(T, 5, -160), 'zoom');
-  assert.equal((await lire()).zoom, avant.zoom);
+  assert.ok(Math.abs((await lire()).zoom - avant.zoom) < 0.15); // le premier pas engage le geste, sans zoomer
 });
 test('zoom : bornes, et demi-tour immédiat', async () => {
   for (let i = 0; i < 2; i++) await glisser({ x: 200, y: 750 }, 0, -600);
@@ -170,7 +220,8 @@ test('zoom : bornes, et demi-tour immédiat', async () => {
 });
 test('zoom : un geste repris par le système rend le zoom de départ', () => seulement(async () => {
   await poser(T);
-  for (let i = 1; i <= 10; i++) await bouger(plus(T, 0, -15 * i));
+  for (let i = 1; i <= 10; i++) { await bouger(plus(T, 0, -15 * i)); await attendre(30); }
+  assert.ok((await lire()).zoom < 7);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
 }));
 test('glisser lentement marche aussi', () => seulement(async () => {
@@ -187,7 +238,7 @@ const tete = async (i) => {
 const cadrer = (cadrage) => page.evaluate((c) => { radar.map.jumpTo(c); }, cadrage);
 
 test('pins : un par lieu, à leur place ; en toucher un ouvre ce lieu sans changer l\'heure', async () => {
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   await cadrer({ zoom: 4.5 });
   assert.equal(await page.locator('.pin').count(), 3);
   const lyon = await tete(2);
@@ -295,9 +346,9 @@ test('pincement dont un doigt part en avance : ni temps ni zoom à un doigt', ()
 }, 'centre', 'zoom'));
 
 test('temps : glisser, la ligne reste affichée hors de « maintenant »', async () => {
-  const { apres } = await seulement(() => glisser(T, 120, 0), 'instant', 'texte', 'ligne');
+  const { apres } = await seulement(() => glisser(T, -120, 0), 'instant', 'texte', 'ligne');
   assert.ok(apres.instant >= 9 && apres.instant <= 11, `${apres.instant}`);
-  await seulement(() => glisser(T, 100, 0), 'instant', 'texte');
+  await seulement(() => glisser(T, -100, 0), 'instant', 'texte');
   await seulement(() => toucher(C), 'texte');
 });
 test('ligne du temps : position avant, sur et après « maintenant »', async () => {
@@ -307,13 +358,15 @@ test('ligne du temps : position avant, sur et après « maintenant »', async ()
     return Math.sign(Math.round(x('::after') - x('::before')));
   });
   await poser(T);
+  await bouger(plus(T, 12, 0));
+  await attendre(250);
   await bouger(plus(T, 15, 0));
   assert.deepEqual([(await lire()).ligne, await position()], [true, 0]);
   await lever();
   assert.equal((await lire()).ligne, false);
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   assert.equal(await position(), 1);
-  await glisser(plus(T, 120, 0), -250, 0);
+  await glisser(plus(T, -120, 0), 250, 0);
   assert.ok((await lire()).instant < 0);
   assert.equal(await position(), -1);
 });
@@ -321,8 +374,7 @@ test('temps : un second doigt pendant le glissement est ignoré', async () => {
   const b = plus(T, 100, 0);
   await seulement(async () => {
     await poser(T);
-    for (let i = 1; i <= 10; i++) await bouger(plus(T, 10 * i, 0));
-    await attendre(250);
+    for (let i = 1; i <= 10; i++) { await bouger(plus(T, 10 * i, 0)); await attendre(30); }
     await poser(b, C);
     await bouger(b, plus(C, -100, 0));
     await lever(b);
@@ -332,27 +384,28 @@ test('temps : un second doigt pendant le glissement est ignoré', async () => {
 test('temps : un geste repris par le système rend l\'instant de départ', async () => {
   await seulement(async () => {
     await poser(T);
-    for (let i = 1; i <= 10; i++) await bouger(plus(T, 10 * i, 0));
+    for (let i = 1; i <= 10; i++) { await bouger(plus(T, 10 * i, 0)); await attendre(30); }
+    assert.ok((await lire()).instant < 0);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
   });
 });
 test('temps : bornes, et demi-tour immédiat', async () => {
-  for (let i = 0; i < 6; i++) await glisser(plus(T, 150, 0), -300, 0);
+  for (let i = 0; i < 6; i++) await glisser(plus(T, -150, 0), 300, 0);
   assert.equal((await lire()).instant, -24);
-  await glisser(T, 60, 0);
+  await glisser(T, -60, 0);
   assert.ok((await lire()).instant > -24);
 });
 
 test('cran : vibration unique au passage et arrêt sur « maintenant »', async () => {
-  await glisser(T, 150, 0, 30);
+  await glisser(T, -150, 0, 30);
   const loin = (await lire()).instant;
   assert.ok(loin > 5);
-  await glisser(T, -150, 0, 30);
+  await glisser(T, 150, 0, 30);
   assert.equal((await lire()).instant, 0);
   assert.equal(await page.evaluate(() => vibrations), 1);
 });
 test('double tap : retour à « maintenant »', async () => {
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   await toucher(C); await toucher(C);
   await repos();
   const { instant, texte, ligne } = await lire();
@@ -422,7 +475,7 @@ const nomSousPin = (nom) => page.waitForFunction((n) => document.querySelector('
 test('rechargement : cadrage conservé, retour à « maintenant »', async () => {
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
   await poser(C); await attendre(1700); await lever();
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   const avant = await lire();
   assert.ok(avant.instant > 0);
   await recharger();
@@ -504,7 +557,7 @@ for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touch
   test(`ajout : annuler (${nom}) ramène au lieu de départ, cadrage et heure par défaut`, async () => {
     await allerALyon();
     const depart = await lire();
-    await glisser(T, 120, 0);
+    await glisser(T, -120, 0);
     await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
     await repos();
     await ouvrirAjout();
