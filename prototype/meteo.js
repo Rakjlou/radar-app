@@ -1,0 +1,45 @@
+// Météo fictive : un bruit continu dans l'espace et le temps, poussé par un vent d'ouest.
+// Le même décalage par rapport à « maintenant » donne toujours la même scène.
+const VENT_X = 45; // km/h vers l'est
+const VENT_Y = 12; // km/h vers le nord
+
+const lisser = (x) => x * x * (3 - 2 * x);
+const melanger = (a, b, f) => a + (b - a) * f;
+const rampe = (min, max, x) => lisser(Math.min(1, Math.max(0, (x - min) / (max - min))));
+
+function hachage(x, y, z) {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1440662683);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+}
+
+function bruit(x, y, z) {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const fx = lisser(x - xi), fy = lisser(y - yi), fz = lisser(z - zi);
+  const plan = (k) => melanger(
+    melanger(hachage(xi, yi, k), hachage(xi + 1, yi, k), fx),
+    melanger(hachage(xi, yi + 1, k), hachage(xi + 1, yi + 1, k), fx),
+    fy,
+  );
+  return melanger(plan(zi), plan(zi + 1), fz);
+}
+
+// nuages : couverture de 0 à 1. pluie : mm/h.
+export function meteo(lon, lat, heures) {
+  const x = (lon - 2) * 76 - VENT_X * heures;
+  const y = (lat - 46.5) * 111 - VENT_Y * heures;
+  const front = bruit(x / 330, y / 330, heures / 20);
+  const averse = 0.65 * bruit(x / 95 + 40, y / 95, heures / 5) + 0.35 * bruit(x / 38, y / 38 + 70, heures / 2);
+  const humidite = 0.6 * front + 0.4 * averse;
+  return {
+    nuages: rampe(0.4, 0.62, humidite),
+    pluie: 45 * Math.max(0, humidite - 0.53) ** 1.5,
+  };
+}
+
+// Seuils de pluie en mm/h, communs aux deux rendus.
+export const SEUILS_PLUIE = [0.2, 1, 3];
+export const SEUIL_NUAGES = 0.3;
+
+// 0 : pas de pluie ; 1 à 3 : faible, modérée, forte.
+export const niveauPluie = (pluie) => SEUILS_PLUIE.filter((seuil) => pluie >= seuil).length;
