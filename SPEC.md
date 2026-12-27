@@ -10,6 +10,7 @@ Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher
 - [voulu] Uniquement la carte du lieu courant, avec pluie et nuages.
 - [voulu] À « maintenant » : aucune heure affichée.
 - [voulu] Hors de « maintenant » : heure seule si même jour, date et heure sinon.
+- [voulu] Numéro de version affiché en permanence, en filigrane discret. Il ne gêne aucun geste.
 
 Style :
 
