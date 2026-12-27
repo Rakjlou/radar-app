@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Radar météo, prototype</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map"></div>
+  <output id="heure" for="temps"></output>
+
+  <!-- Commandes provisoires : les gestes de la spec (§2) les remplaceront. -->
+  <form id="commandes">
+    <input id="temps" type="range" aria-label="Instant affiché">
+    <div class="ligne">
+      <fieldset id="lieux" aria-label="Lieu"></fieldset>
+      <fieldset id="rendus" aria-label="Rendu">
+        <label><input type="radio" name="rendu" value="icones" checked><span>Icônes</span></label>
+        <label><input type="radio" name="rendu" value="aplats"><span>Aplats</span></label>
+      </fieldset>
+    </div>
+  </form>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -11,6 +11,13 @@ Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher
 - [voulu] À « maintenant » : aucune heure affichée.
 - [voulu] Hors de « maintenant » : heure seule si même jour, date et heure sinon.
 
+Style :
+
+- [voulu] Par défaut, une carte simplifiée au style moderne et épuré, tant que l'impact technique reste limité. Ne pas réinventer la roue : partir d'un style existant.
+- [voulu, probable] Pluie et nuages en icônes stylées posées sur la carte. À confirmer à l'essai du prototype.
+- [proposé] Pluie et nuages en aplats de couleur doux. Présents dans le prototype pour comparer avec les icônes ; Noé tranchera.
+- Vue satellite : éventuelle, plus tard, hors du prototype.
+
 ## 2. Gestes
 
 | Geste | Zone | Effet | Statut |
