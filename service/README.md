@@ -16,8 +16,9 @@ Pluie faible dès le niveau 4, modérée dès 10, forte dès 17. Une zone sans m
 ## Tests
 
 ```sh
-pip install -r requirements.txt
-pytest
+uv run pytest
 ```
+
+[uv](https://docs.astral.sh/uv/) installe Python 3.13 et les dépendances, aux versions fixées dans `uv.lock`.
 
 La clé Météo-France se lit dans la variable d'environnement `METEOFRANCE_API_KEY`.

@@ -116,7 +116,7 @@ Décisions de Noé, 27 décembre 2026 :
 
 Service, plan validé par Noé le 27 décembre 2026 :
 
-- [voulu] Il tourne sur le VPS de Noé et se gère avec son outil [nginx-site](https://github.com/Rakjlou/nginx-site) : `install`, `update`, `start`, `stop`, `status`, `logs`. L'outil fournit l'utilisateur système, nginx, le HTTPS et systemd ; pas de Docker. Le dépôt porte à sa racine `nginx-site.json`, et le script d'installation prépare Python et les dépendances. Données et environnement Python restent hors du dépôt cloné ; mot de passe et clé vont dans `config/.env`.
+- [voulu] Il tourne sur le VPS de Noé et se gère avec son outil [nginx-site](https://github.com/Rakjlou/nginx-site) : `install`, `update`, `start`, `stop`, `status`, `logs`. L'outil fournit l'utilisateur système, nginx, le HTTPS et systemd ; pas de Docker. Le dépôt porte à sa racine `nginx-site.json`, et le script d'installation prépare Python et les dépendances avec [uv](https://docs.astral.sh/uv/). Données et environnement Python restent hors du dépôt cloné ; mot de passe et clé vont dans `config/.env`.
 - [voulu] Accès réservé : un mot de passe, saisi une fois sur le téléphone. Sans lui, le service refuse tout et n'appelle personne. Ni le mot de passe ni la clé ne figurent dans le dépôt ou la page publique.
 - [voulu] Par instant, deux images WebP sans perte de toute la France, en projection Mercator : la pluie (environ 840 m, 32 niveaux) et les nuages (environ 1,7 km, 16 niveaux : couverture totale et deuxième couche la plus couverte). Elles portent des valeurs : l'app choisit seuils et couleurs.
 - [voulu] À l'ouverture, l'app charge l'instant présent, puis 30 min de chaque côté ; le reste, à la demande.
