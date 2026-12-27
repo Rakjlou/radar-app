@@ -19,6 +19,6 @@ npm run test:gestes   # demande Playwright et son Chromium
 
 Le filigrane affiche `VERSION`, définie dans `index.html` : `0.<numéro de la PR>`, à changer à chaque PR. Elle figure aussi dans l'adresse des fichiers, pour que le cache ne mélange pas deux versions ; un nouveau module s'ajoute à `MODULES`.
 
-Le bouton en haut à droite ouvre les réglages, qui donnent provisoirement un second accès à l'ajout de lieu.
+Le bouton en haut à droite ouvre les réglages, qui donnent provisoirement un second accès à l'ajout de lieu, et proposent une scène d'hiver très nuageuse.
 
 Lieux, cadrages et dernier lieu consulté sont conservés dans le `localStorage` du navigateur ; effacer les données du site les remet à zéro.
