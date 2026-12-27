@@ -77,7 +77,7 @@ const lire = () => page.evaluate(() => {
     instant: etat.instant - iMaintenant,
     texte: document.querySelector('#heure').innerText,
     ajout: document.querySelector('#ajout').open,
-    arme: document.querySelector('#zone-temps').classList.contains('arme'),
+    ligne: document.querySelector('#ligne').classList.contains('visible'),
     cadrages: JSON.stringify(LIEUX),
   };
 });
@@ -150,6 +150,25 @@ test('swipes horizontaux : lieu suivant puis précédent', async () => {
   assert.equal((await lire()).lieu, 0);
 });
 
+for (const [sens, dx, suite] of [['suivant', -140, [1, 2, 3, 0, 1]], ['précédent', 140, [3, 2, 1, 0, 3]]]) {
+  test(`liste circulaire : swipes enchaînés pendant l'animation (${sens})`, async () => {
+    await page.evaluate(() => radar.LIEUX.push({ nom: 'Annecy', centre: [6.125, 45.902], zoom: 7 }));
+    const vus = [];
+    let enMouvement = 0;
+    for (const _ of suite) {
+      await glisser(C, dx, 0, 3);
+      const { lieu, bouge } = await page.evaluate(() => ({ lieu: radar.etat.lieu, bouge: radar.map.isMoving() }));
+      vus.push(lieu);
+      enMouvement += bouge;
+    }
+    assert.deepEqual(vus, suite);
+    assert.ok(enMouvement >= suite.length - 1, `${enMouvement} swipes pendant l'animation`);
+    await repos();
+    const { centre, cadrages } = await lire();
+    assert.deepEqual(centre, JSON.parse(cadrages)[suite.at(-1)].centre.map((v) => +v.toFixed(3)));
+  });
+}
+
 test('swipe vers le haut : ajout de lieu', () => seulement(() => glisser(C, 10, -160), 'ajout'));
 test('swipe vers le bas, en diagonale ou trop court : rien', () => seulement(async () => {
   await glisser(C, 0, 160);
@@ -165,7 +184,7 @@ test('glisser lent : rien', () => seulement(async () => {
 test('appui long : sauvegarde du cadrage, retrouvé au double tap', async () => {
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
   const { apres } = await seulement(async () => { await poser(C); await attendre(1700); await lever(); }, 'cadrages');
-  assert.deepEqual(JSON.parse(apres.cadrages)[0].point, [0, 46]);
+  assert.deepEqual(JSON.parse(apres.cadrages)[0].point, [2.3522, 48.8566]); // le point du lieu ne bouge pas
   await page.evaluate(() => radar.map.jumpTo({ center: [5, 44], zoom: 8 }));
   await toucher(C); await toucher(C);
   await repos();
@@ -208,27 +227,40 @@ test('un doigt resté posé après deux : la carte ne bouge plus et rien ne se d
   });
 });
 test('pincement avec un doigt dans la zone temps : le temps ne bouge pas', async () => {
-  await regler('tempsDirect');
   await seulement(async () => {
     await deuxDoigts(T, plus(C, 0, 100), [60, 20], [-60, -100]);
     await lever();
   }, 'centre', 'zoom');
 });
 
-test('temps : glisser sans avoir touché ne fait rien', () => seulement(() => glisser(T, 100, 0)));
-test('temps : toucher puis glisser', async () => {
-  await seulement(() => toucher(T), 'arme');
-  const { apres } = await seulement(() => glisser(T, 100, 0), 'instant', 'texte');
-  assert.ok(apres.instant >= 10 && apres.instant <= 12, `${apres.instant}`);
+test('temps : toucher la zone ne fait rien', () => seulement(() => toucher(T)));
+test('temps : glisser, la ligne reste affichée hors de « maintenant »', async () => {
+  const { apres } = await seulement(() => glisser(T, 120, 0), 'instant', 'texte', 'ligne');
+  assert.ok(apres.instant >= 9 && apres.instant <= 11, `${apres.instant}`);
   await seulement(() => glisser(T, 100, 0), 'instant', 'texte');
-  await seulement(() => toucher(C), 'arme', 'texte');
+  await seulement(() => toucher(C), 'texte');
+});
+test('ligne du temps : position avant, sur et après « maintenant »', async () => {
+  const position = () => page.evaluate(() => {
+    const l = document.querySelector('#ligne');
+    const x = (pseudo) => parseFloat(getComputedStyle(l, pseudo).left);
+    return Math.sign(Math.round(x('::after') - x('::before')));
+  });
+  await poser(T);
+  await bouger(plus(T, 15, 0));
+  assert.deepEqual([(await lire()).ligne, await position()], [true, 0]);
+  await lever();
+  assert.equal((await lire()).ligne, false);
+  await glisser(T, 120, 0);
+  assert.equal(await position(), 1);
+  await glisser(plus(T, 120, 0), -250, 0);
+  assert.ok((await lire()).instant < 0);
+  assert.equal(await position(), -1);
 });
 test('temps : un glissement vertical dans la zone ne fait rien', async () => {
-  await regler('tempsDirect');
   await seulement(() => glisser(T, 10, -160));
 });
 test('temps : un second doigt pendant le glissement est ignoré', async () => {
-  await regler('tempsDirect');
   const b = plus(T, 100, 0);
   await seulement(async () => {
     await poser(T);
@@ -237,18 +269,16 @@ test('temps : un second doigt pendant le glissement est ignoré', async () => {
     await bouger(b, plus(C, -100, 0));
     await lever(b);
     await lever();
-  }, 'instant', 'texte', 'arme');
+  }, 'instant', 'texte', 'ligne');
 });
 test('temps : un geste repris par le système rend l\'instant de départ', async () => {
-  await regler('tempsDirect');
   await seulement(async () => {
     await poser(T);
     for (let i = 1; i <= 10; i++) await bouger(plus(T, 10 * i, 0));
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-  }, 'arme');
+  });
 });
 test('temps : bornes, et demi-tour immédiat', async () => {
-  await regler('tempsDirect');
   for (let i = 0; i < 6; i++) await glisser(plus(T, 150, 0), -300, 0);
   assert.equal((await lire()).instant, -24);
   await glisser(T, 60, 0);
@@ -256,7 +286,6 @@ test('temps : bornes, et demi-tour immédiat', async () => {
 });
 
 test('cran : vibration unique au passage et arrêt sur « maintenant »', async () => {
-  await regler('tempsDirect', 'cran');
   await glisser(T, 150, 0, 30);
   const loin = (await lire()).instant;
   assert.ok(loin > 5);
@@ -264,35 +293,12 @@ test('cran : vibration unique au passage et arrêt sur « maintenant »', async 
   assert.equal((await lire()).instant, 0);
   assert.equal(await page.evaluate(() => vibrations), 1);
 });
-test('option : double tap vers « maintenant »', async () => {
-  await regler('tempsDirect', 'doubleTapMaintenant');
-  await glisser(T, 100, 0);
+test('double tap : retour à « maintenant »', async () => {
+  await glisser(T, 120, 0);
   await toucher(C); await toucher(C);
   await repos();
-  const { instant, texte } = await lire();
-  assert.deepEqual([instant, texte], [0, '']);
-});
-test('option : appui long sans déplacer le point', async () => {
-  await regler('pointFixe');
-  await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
-  await poser(C); await attendre(1700); await lever();
-  const [{ centre, point }] = JSON.parse((await lire()).cadrages);
-  assert.deepEqual([centre, point], [[0, 46], [2.3522, 48.8566]]);
-});
-test('option : icônes seulement après un tap', async () => {
-  const visibles = () => page.evaluate(() => radar.map.getLayoutProperty('icones', 'visibility'));
-  assert.equal(await visibles(), 'visible');
-  await regler('iconesApresTap');
-  assert.equal(await visibles(), 'none');
-  await toucher(C);
-  await repos();
-  assert.equal(await visibles(), 'visible');
-});
-test('option : zone remontée', async () => {
-  const bas = { x: 200, y: 820 };
-  await regler('zoneRemontee');
-  await seulement(() => toucher(bas), 'texte');
-  await seulement(() => toucher(plus(bas, 0, -60)), 'arme');
+  const { instant, texte, ligne } = await lire();
+  assert.deepEqual([instant, texte, ligne], [0, '', false]);
 });
 
 const lueur = () => page.evaluate(() => {
@@ -351,18 +357,32 @@ const bouton = (nom) => page.getByRole('button', { name: nom, exact: true });
 const nomSousPin = (nom) => page.waitForFunction((n) => document.querySelector('#validation h2').textContent === n, nom);
 
 test('rechargement : cadrage et réglages conservés, retour à « maintenant »', async () => {
-  await regler('tempsDirect', 'zoneRemontee');
+  await regler('voirZone');
+  await page.locator('[name=rendu][value=aplats]').evaluate((c) => c.click());
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
   await poser(C); await attendre(1700); await lever();
-  await glisser(plus(T, 0, -40), 100, 0);
+  await glisser(T, 120, 0);
   const avant = await lire();
   assert.ok(avant.instant > 0);
   await recharger();
   const apres = await lire();
   assert.equal(apres.cadrages, avant.cadrages);
   assert.deepEqual([apres.centre, apres.zoom, apres.instant], [[0, 46], 6, 0]);
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#reglages :checked')].map((c) => c.name)), ['rendu', 'tempsDirect', 'zoneRemontee']);
-  assert.ok(await page.locator('#zone-temps.remontee').count());
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#reglages :checked')].map((c) => c.value)), ['aplats', 'on']);
+  assert.ok(await page.locator('#zone-temps.visible').count());
+});
+
+test('réglages d\'une version précédente : lus sans erreur, options retirées oubliées', async () => {
+  await page.evaluate(() => localStorage.setItem('radar-app', JSON.stringify({
+    lieux: radar.LIEUX, lieu: 1,
+    reglages: { rendu: 'aplats', tempsDirect: false, cran: false, zoneRemontee: true, doubleTapMaintenant: false, pointFixe: false, iconesApresTap: true, suppression: false, montrerGestes: true, voirZone: false },
+  })));
+  await recharger();
+  assert.equal((await lire()).lieu, 1);
+  await seulement(() => glisser(T, 120, 0), 'instant', 'texte', 'ligne');
+  await glisser(C, -140, 0);
+  await repos();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('radar-app')).reglages), { rendu: 'aplats', voirZone: false });
 });
 
 test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de liste et survit', async () => {
@@ -380,8 +400,12 @@ test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de
   const apres = await lire();
   assert.deepEqual([apres.lieu, apres.centre, apres.ajout, apres.instant], [3, centre, false, 0]);
   await recharger();
+  assert.deepEqual([(await lire()).lieu, (await lire()).centre], [3, centre]); // dernier lieu consulté
   const lieux = JSON.parse((await lire()).cadrages);
   assert.deepEqual(lieux.map(({ nom }) => nom), ['Paris', 'Brest', 'Lyon', 'Villaz']);
+  await glisser(C, -140, 0); // après le dernier, le premier
+  await repos();
+  assert.equal((await lire()).lieu, 0);
   await glisser(C, 140, 0);
   await repos();
   assert.deepEqual((await lire()).centre, centre);
@@ -422,8 +446,7 @@ for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touch
     await glisser(C, -140, 0);
     await repos();
     const depart = await lire();
-    await toucher(T);
-    await glisser(T, 100, 0);
+    await glisser(T, 120, 0);
     await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
     await repos();
     await ouvrirAjout();
@@ -434,12 +457,7 @@ for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touch
     await seulement(() => glisser(plus(C, 0, 60), 0, 160)); // la carte ne suit plus un doigt
   });
 }
-test('option : supprimer un lieu', async () => {
-  await ouvrirAjout();
-  assert.equal(await page.locator('#lieux').isVisible(), false);
-  await bouton('Annuler').tap();
-  await repos();
-  await regler('suppression');
+test('supprimer un lieu', async () => {
   await glisser(C, 140, 0); // Lyon, le dernier
   await repos();
   await ouvrirAjout();

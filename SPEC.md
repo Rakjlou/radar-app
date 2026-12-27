@@ -10,6 +10,9 @@ Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher
 - [voulu] Uniquement la carte du lieu courant, avec pluie et nuages.
 - [voulu] À « maintenant » : aucune heure affichée.
 - [voulu] Hors de « maintenant » : heure seule si même jour, date et heure sinon.
+- [voulu] La ligne du temps, en bas, porte un repère à « maintenant » : on voit si l'on est avant ou après, et à quelle distance.
+- [proposé] Cette ligne n'apparaît que pendant le glissement ou hors de « maintenant ».
+- [voulu] L'app rouvre sur le dernier lieu consulté.
 - [voulu] Numéro de version affiché en permanence, en filigrane discret. Il ne gêne aucun geste.
 
 Style :
@@ -23,29 +26,26 @@ Style :
 
 | Geste | Zone | Effet | Statut |
 |---|---|---|---|
-| Toucher puis glisser | bas, au centre | se déplacer dans le temps, au pas le plus fin disponible | voulu |
+| Glisser, sans toucher d'abord | bas, au centre | se déplacer dans le temps, au pas le plus fin disponible ; cran et vibration à « maintenant » | voulu |
 | Deux doigts | carte | déplacer et zoomer | voulu |
 | Tap | centre | afficher nom du lieu, date et heure visualisées | voulu |
-| Double tap | centre | revenir au cadrage sauvegardé du lieu | voulu |
-| Swipe horizontal | centre | lieu précédent / suivant | voulu |
+| Double tap | centre | revenir au cadrage sauvegardé du lieu et à « maintenant » | voulu |
+| Swipe horizontal | centre | lieu précédent / suivant, en boucle : après le dernier vient le premier | voulu |
 | Swipe vers le haut | centre | ouvrir l'ajout de lieu | voulu |
-| Appui long | centre | sauvegarder position et zoom | voulu |
+| Appui long | centre | sauvegarder position et zoom, sans déplacer le point du lieu | voulu |
 
-À trancher :
+Plus tard, à revoir :
 
-- [proposé] Glisser directement en bas, sans clic préalable ; cran haptique à « maintenant ».
-- [proposé] Remonter la zone temps au-dessus de la zone du geste système Android.
-- [proposé] Le double tap ramène aussi à « maintenant » (sinon aucun geste ne le fait).
-- [proposé] L'appui long enregistre le cadrage sans déplacer le point du lieu.
-- [proposé] Suppression d'un lieu depuis le panneau d'ajout (absente de la demande initiale).
-- [proposé] Gestes montrés une seule fois, au premier lancement.
-- [proposé] Icônes pluie / nuages visibles seulement après un tap (l'idée des icônes vient de Noé, « peut-être »).
+- Hauteur de la zone temps, par rapport au geste système Android. Noé a des idées pour le défilement du temps.
+- Gestes montrés une seule fois, au premier lancement.
+
+Écarté : pluie et nuages visibles seulement après un tap.
 
 Contrainte : le tap simple attend l'expiration du délai de double tap.
 
 ## 3. Sauvegarde du cadrage [voulu]
 
-1. L'appui long démarre un minuteur ; une lueur monte sur les bords de l'écran.
+1. L'appui long, reconnu après 0,5 s, démarre un minuteur de 1 s ; une lueur monte sur les bords de l'écran.
 2. À la fin du minuteur, la lueur est à son maximum et le cadrage est sauvegardé.
 3. Courte pause, puis deux scintillements brefs confirment la sauvegarde.
 
@@ -57,6 +57,7 @@ Relâcher avant la fin annule [proposé].
 - Pin fixe au centre, la carte bouge dessous ; ou barre de recherche par nom.
 - Le lieu ajouté va en fin de liste et s'ouvre aussitôt.
 - Annuler ramène au lieu d'où l'on vient, dans son état par défaut. L'état non sauvegardé peut être perdu.
+- Le panneau d'ajout liste aussi les lieux enregistrés et permet de les supprimer.
 
 ## 5. Données
 
