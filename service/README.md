@@ -8,12 +8,17 @@
 - `piaf.py` : prévision de pluie PIAF des 3 prochaines heures, chargée à l'ouverture de l'app.
 - `archive.py` : noms, enregistrement et liste des images ; `choisir` donne celles à montrer.
 - `programme.py` : lance chaque source à son heure, comble les 24 h passées et supprime le reste.
+- `serveur.py` : donne à l'app, et à elle seule, la liste des instants et les images.
 
 ## Lancer
 
 ```sh
-METEOFRANCE_API_KEY=… uv run python programme.py DOSSIER
+MOT_DE_PASSE=… METEOFRANCE_API_KEY=… DONNEES=DOSSIER PORT=8001 uv run python serveur.py
 ```
+
+Le programme et le serveur tournent dans le même processus. Le serveur n'écoute que sur 127.0.0.1 : nginx fait le HTTPS devant. Sans `MOT_DE_PASSE`, il refuse de démarrer. Choisir un mot de passe long, tiré au hasard, en lettres et chiffres : le nombre d'essais n'est pas limité.
+
+`METEOFRANCE_API_KEY=… uv run python programme.py DOSSIER` lance le programme sans serveur.
 
 Un fil par source ; `programme.lancer(dossier)` les démarre et rend la main. Un démarrage à vide télécharge environ 1,3 Go. Après un arrêt, seules les images qui manquent sont demandées.
 
@@ -26,6 +31,26 @@ Un fil par source ; `programme.lancer(dossier)` les démarre et rend la main. Un
 | Nettoyage | tous les quarts d'heure |
 
 Après une erreur, une source attend 30 s, puis deux fois plus à chaque nouvel échec, jusqu'à 15 min. Une image introuvable (404) du passé est redemandée après un temps égal à son âge.
+
+## Accès
+
+Chaque demande porte l'en-tête `Authorization: Bearer MOT_DE_PASSE`. Sinon la réponse est 401, vide, quelle que soit l'adresse, et rien n'est chargé. Seules les pages de `https://rakjlou.github.io` et de `http://localhost:8000` peuvent lire les réponses depuis un navigateur.
+
+`GET /instants`, jamais mis en cache :
+
+```json
+{
+  "maintenant": "20261227T1340",
+  "piaf_en_cours": true,
+  "pluie": ["20261227T1340-radar.webp", "20261227T1345-piaf-20261227T1330.webp"],
+  "nuages": ["20261227T1345-arome-pi-20261227T1200.webp"]
+}
+```
+
+- `maintenant` : instant de la dernière image radar si elle a moins de 15 min, sinon le dernier multiple de 5 min.
+- Cet appel lance le chargement de PIAF, un seul à la fois et au plus tôt 1 min après la fin du précédent. Tant que `piaf_en_cours` est vrai, l'app redemande la liste quelques secondes plus tard ; quand il est faux, la liste est complète, sauf erreur de PIAF, notée dans le journal.
+
+`GET /images/pluie/NOM` ou `/images/nuages/NOM` : l'image, gardée un an en cache par l'app, car elle ne change jamais sous un même nom. Si le codage des niveaux change un jour, l'adresse devra changer aussi. 404 si l'image n'existe plus : redemander la liste.
 
 ## Archive
 
@@ -77,5 +102,3 @@ uv run pytest
 ```
 
 [uv](https://docs.astral.sh/uv/) installe Python 3.13 et les dépendances, aux versions fixées dans `uv.lock`.
-
-La clé Météo-France se lit dans la variable d'environnement `METEOFRANCE_API_KEY`.

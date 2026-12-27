@@ -44,14 +44,15 @@ class Api:
         if self.erreurs.get(instant):
             code, texte = self.erreurs[instant].pop()
             raise HTTPError(adresse, code, "", {}, io.BytesIO(texte))
-        return instant
+        return instant.isoformat().encode()
 
 
 @pytest.fixture
 def api(monkeypatch):
     api = Api()
     monkeypatch.setattr(radar, "demander", api.demander)
-    monkeypatch.setattr(piaf, "convertir", lambda octets: (octets, np.zeros((2, 2), np.uint8)))
+    niveaux = np.zeros((2, 2), np.uint8)
+    monkeypatch.setattr(piaf, "convertir", lambda octets: (datetime.fromisoformat(octets.decode()), niveaux))
     monkeypatch.setattr(piaf, "ATTENTE", 0)
     ouvrir_a(monkeypatch, OUVERTURE)
     return api

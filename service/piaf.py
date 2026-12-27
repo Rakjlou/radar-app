@@ -1,4 +1,5 @@
 """Prévision de pluie PIAF de Météo-France (1 km, 5 min, 3 h), chargée quand l'app s'ouvre."""
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,8 @@ from scipy.ndimage import map_coordinates
 import archive
 import grille
 import radar
+
+journal = logging.getLogger("piaf")
 
 ADRESSE = (
     "https://api.meteofrance.fr/pro/piaf/1.0/wcs/MF-NWP-HIGHRES-PIAF-001-FRANCE-WCS/GetCoverage"
@@ -84,6 +87,8 @@ def convertir_et_enregistrer(dossier, passage, octets):
 def charger_echeance(dossier, passage, instant):
     octets = telecharger(passage, instant)
     archive.CONVERSION.submit(convertir_et_enregistrer, dossier, passage, octets).result()
+    dates = f"passage {passage:{archive.DATE}} instant {instant:{archive.DATE}}"
+    journal.info("piaf %s : %d octets", dates, len(octets))
 
 
 def arrondir(date):
