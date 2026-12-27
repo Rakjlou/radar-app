@@ -19,6 +19,6 @@ npm run test:gestes   # demande Playwright et son Chromium
 
 Le filigrane affiche `VERSION`, définie dans `index.html` : `0.<numéro de la PR>`, à changer à chaque PR. Elle figure aussi dans l'adresse des fichiers, pour que le cache ne mélange pas deux versions ; un nouveau module s'ajoute à `MODULES`.
 
-Le bouton en haut à droite ouvre les réglages : le rendu et les points [proposé] du §2, tous désactivés au départ.
+Le bouton en haut à droite ouvre les réglages : le rendu, icônes ou aplats, et l'affichage de la zone temps pour l'essai.
 
 Lieux, cadrages, dernier lieu consulté et réglages sont conservés dans le `localStorage` du navigateur ; effacer les données du site les remet à zéro.

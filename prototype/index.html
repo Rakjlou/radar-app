@@ -9,7 +9,7 @@
   <script>
     // Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
     // Elle est aussi dans l'adresse de chaque fichier, pour ne jamais mélanger deux versions en cache.
-    const VERSION = '0.5';
+    const VERSION = '0.6';
     const MODULES = ['main', 'ajout', 'gestes', 'instants', 'meteo', 'recherche', 'rendus'];
     const imports = Object.fromEntries(MODULES.map((nom) => [`./${nom}.js`, `./${nom}.js?v=${VERSION}`]));
     document.write(`<link rel="stylesheet" href="style.css?v=${VERSION}">
@@ -19,7 +19,7 @@
 <body>
   <div id="map"></div>
   <output id="heure"><b></b><span></span></output>
-  <div id="zone-temps"></div>
+  <div id="zone-temps"><div id="ligne"></div></div>
   <div id="lueur"></div>
   <div id="version"></div>
 
@@ -27,7 +27,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
   </button>
 
-  <!-- Propre au prototype : les points [proposé] de la spec (§2), à essayer un par un. -->
+  <!-- Propre au prototype : le rendu de la pluie et des nuages reste à choisir. -->
   <dialog id="reglages" closedby="any" aria-labelledby="titre-reglages">
     <form method="dialog">
       <header><h2 id="titre-reglages">Réglages du prototype</h2><button>Fermer</button></header>
@@ -35,30 +35,7 @@
         <label><input type="radio" name="rendu" value="icones" checked><span>Icônes</span></label>
         <label><input type="radio" name="rendu" value="aplats"><span>Aplats</span></label>
       </fieldset>
-      <label class="option"><input type="checkbox" name="tempsDirect">Glisser en bas sans toucher d'abord</label>
-      <label class="option"><input type="checkbox" name="cran">Cran et vibration à « maintenant »</label>
-      <label class="option"><input type="checkbox" name="zoneRemontee">Zone temps remontée</label>
-      <label class="option"><input type="checkbox" name="doubleTapMaintenant">Double tap : revenir aussi à « maintenant »</label>
-      <label class="option"><input type="checkbox" name="pointFixe">Appui long : ne pas déplacer le point du lieu</label>
-      <label class="option"><input type="checkbox" name="iconesApresTap">Icônes visibles seulement après un tap</label>
-      <label class="option"><input type="checkbox" name="suppression">Supprimer un lieu depuis le panneau d'ajout</label>
-      <label class="option"><input type="checkbox" name="montrerGestes">Montrer les gestes au premier lancement</label>
       <label class="option aide"><input type="checkbox" name="voirZone">Voir la zone temps (aide à l'essai)</label>
-    </form>
-  </dialog>
-
-  <dialog id="gestes" closedby="any" aria-labelledby="titre-gestes">
-    <form method="dialog">
-      <header><h2 id="titre-gestes">Les gestes</h2><button>Compris</button></header>
-      <dl>
-        <dt>En bas, toucher puis glisser</dt><dd>changer l'heure</dd>
-        <dt>Deux doigts</dt><dd>déplacer et zoomer</dd>
-        <dt>Toucher</dt><dd>lieu, date et heure</dd>
-        <dt>Toucher deux fois</dt><dd>revenir au cadrage</dd>
-        <dt>Glisser de côté</dt><dd>changer de lieu</dd>
-        <dt>Glisser vers le haut</dt><dd>ajouter un lieu</dd>
-        <dt>Appui long</dt><dd>enregistrer le cadrage</dd>
-      </dl>
     </form>
   </dialog>
 
@@ -72,7 +49,7 @@
     </form>
     <svg id="pin" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 41C16 41 30 25 30 15A14 14 0 1 0 2 15C2 25 16 41 16 41Z"/><circle cx="16" cy="15" r="5"/></svg>
     <form id="validation" method="dialog">
-      <ul id="lieux" aria-label="Lieux enregistrés" hidden></ul>
+      <ul id="lieux" aria-label="Lieux enregistrés"></ul>
       <h2 aria-live="polite"></h2>
       <button value="annuler">Annuler</button>
       <button value="ajouter">Ajouter</button>

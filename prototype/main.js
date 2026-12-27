@@ -39,8 +39,9 @@ const DUREE_LUEUR = 1000; // ms, une fois l'appui long reconnu
 const zoneTemps = document.querySelector('#zone-temps');
 const lueur = document.querySelector('#lueur');
 lueur.style.setProperty('--duree', `${DUREE_LUEUR}ms`);
+const ligne = document.querySelector('#ligne');
 const [titre, detail] = document.querySelector('#heure').children;
-const dialogues = Object.fromEntries(['reglages', 'gestes', 'ajout'].map((id) => [id, document.getElementById(id)]));
+const dialogues = Object.fromEntries(['reglages', 'ajout'].map((id) => [id, document.getElementById(id)]));
 const formReglages = dialogues.reglages.querySelector('form');
 const options = formReglages.elements;
 const cases = [...formReglages.querySelectorAll('[type=checkbox]')];
@@ -60,6 +61,10 @@ const instants = listeInstants(t0);
 const iMaintenant = instants.indexOf(t0);
 const etat = { lieu: memoire.lieu ?? 0, instant: iMaintenant };
 const depart = LIEUX[etat.lieu];
+
+// Un pas de temps occupe la même place partout : les 2 h passées restent lisibles à côté des 4 jours à venir.
+const surLigne = (i) => `${100 * i / (instants.length - 1)}%`;
+ligne.style.setProperty('--maintenant', surLigne(iMaintenant));
 
 // Les gestes à un doigt sont les nôtres (gestes.js) ; MapLibre garde le déplacement et le zoom à deux doigts.
 const map = new maplibregl.Map({
@@ -95,6 +100,7 @@ map.on('load', () => {
   };
   let info; // titre affiché après un tap ou une sauvegarde
   let minuteurInfo;
+  let tempsEnCours = false;
 
   const dessiner = () => {
     const t = instants[etat.instant];
@@ -103,11 +109,14 @@ map.on('load', () => {
     document.body.classList.toggle('info', !!info);
 
     const rendu = options.rendu.value;
-    const cache = rendu === 'icones' && options.iconesApresTap.checked && !info;
     for (const nom in rendus) {
-      map.setLayoutProperty(nom, 'visibility', nom === rendu && !cache ? 'visible' : 'none');
+      map.setLayoutProperty(nom, 'visibility', nom === rendu ? 'visible' : 'none');
     }
-    if (!cache) rendus[rendu]((t - t0) / 3_600_000);
+    rendus[rendu]((t - t0) / 3_600_000);
+
+    // À « maintenant » et sans doigt posé, rien ne couvre la carte.
+    ligne.classList.toggle('visible', tempsEnCours || etat.instant !== iMaintenant);
+    ligne.style.setProperty('--instant', surLigne(etat.instant));
   };
 
   const montrerInfo = (texte) => {
@@ -126,10 +135,9 @@ map.on('load', () => {
   };
 
   // Position du doigt sur l'axe du temps, en px depuis « maintenant ».
-  const course = () => (options.cran.checked ? PX_CRAN : 0);
-  const versPx = (i) => (i - iMaintenant) * PX_PAR_INSTANT + Math.sign(i - iMaintenant) * course();
+  const versPx = (i) => (i - iMaintenant) * PX_PAR_INSTANT + Math.sign(i - iMaintenant) * PX_CRAN;
   const versInstant = (px) =>
-    iMaintenant + Math.sign(px) * Math.round(Math.max(0, Math.abs(px) - course()) / PX_PAR_INSTANT);
+    iMaintenant + Math.sign(px) * Math.round(Math.max(0, Math.abs(px) - PX_CRAN) / PX_PAR_INSTANT);
   let px, instantDepart;
 
   const allerAInstant = (i) => {
@@ -137,19 +145,16 @@ map.on('load', () => {
     const avant = Math.sign(etat.instant - iMaintenant), apres = Math.sign(i - iMaintenant);
     etat.instant = i;
     // Sans effet avant un premier toucher terminé : Chrome l'exige pour vibrer.
-    if (options.cran.checked && avant && avant !== apres) navigator.vibrate?.(15);
+    if (avant && avant !== apres) navigator.vibrate?.(15);
     dessiner();
   };
 
-  const armerTemps = (arme) => zoneTemps.classList.toggle('arme', arme);
-
+  // Le point du lieu ne bouge pas, même si le cadrage s'en éloigne.
   const sauverCadrage = () => {
     const lieu = LIEUX[etat.lieu];
-    const ancienPoint = lieu.point ?? lieu.centre;
+    lieu.point ??= lieu.centre;
     lieu.centre = map.getCenter().toArray();
     lieu.zoom = map.getZoom();
-    lieu.point = options.pointFixe.checked ? ancienPoint : lieu.centre;
-    marqueur.setLngLat(lieu.point);
     garder();
   };
 
@@ -171,10 +176,9 @@ map.on('load', () => {
     },
   });
 
-  // Point [proposé] : supprimer un lieu depuis le panneau d'ajout.
+  // Supprimer un lieu depuis le panneau d'ajout (§4).
   const listeLieux = dialogues.ajout.querySelector('#lieux');
   const dessinerLieux = () => {
-    listeLieux.hidden = !options.suppression.checked;
     listeLieux.replaceChildren(...LIEUX.map((lieu, i) => {
       const bouton = document.createElement('button');
       bouton.type = 'button';
@@ -198,17 +202,11 @@ map.on('load', () => {
   ecouterGestes(map.getCanvasContainer(), zoneTemps, {
     actif: () => !dialogues.ajout.open,
     tap() {
-      armerTemps(false);
       montrerInfo(info ? undefined : LIEUX[etat.lieu].nom);
     },
-    doubleTap() {
-      armerTemps(false);
-      if (options.doubleTapMaintenant.checked) allerAInstant(iMaintenant);
-      allerAuLieu(etat.lieu);
-    },
+    doubleTap: () => ouvrirLieu(etat.lieu),
     // SPEC.md §3. Relâcher après la sauvegarde laisse finir les scintillements.
     appuiLong(tenu) {
-      armerTemps(false);
       clearTimeout(minuteurLueur);
       lueur.classList.toggle('monte', tenu);
       if (!tenu) return;
@@ -219,7 +217,6 @@ map.on('load', () => {
       }, DUREE_LUEUR);
     },
     swipe(direction) {
-      armerTemps(false);
       montrerInfo();
       if (direction === 'haut') {
         dessinerLieux();
@@ -228,36 +225,30 @@ map.on('load', () => {
       allerAuLieu((etat.lieu + (direction === 'gauche' ? 1 : LIEUX.length - 1)) % LIEUX.length);
     },
     deuxDoigts(actif) {
-      armerTemps(false);
       for (const geste of [map.dragPan, map.touchZoomRotate]) actif ? geste.enable() : geste.disable();
     },
-    tempsTouche: () => armerTemps(true),
     tempsDebut() {
-      if (!options.tempsDirect.checked && !zoneTemps.classList.contains('arme')) return false;
-      armerTemps(true);
+      tempsEnCours = true;
       instantDepart = etat.instant;
       px = versPx(etat.instant);
-      return true;
+      dessiner();
     },
     tempsGlisse(dx) {
       px = Math.min(versPx(instants.length - 1), Math.max(versPx(0), px + dx));
       allerAInstant(versInstant(px));
     },
-    tempsAnnule: () => allerAInstant(instantDepart),
+    tempsFin(annule) {
+      tempsEnCours = false;
+      if (annule) etat.instant = instantDepart;
+      dessiner();
+    },
   });
 
   document.querySelector('#ouvrir-reglages').addEventListener('click', () => dialogues.reglages.showModal());
-  const appliquerZone = () => {
-    zoneTemps.classList.toggle('remontee', options.zoneRemontee.checked);
-    zoneTemps.classList.toggle('visible', options.voirZone.checked);
-  };
-  dialogues.reglages.addEventListener('change', ({ target }) => {
+  const appliquerZone = () => zoneTemps.classList.toggle('visible', options.voirZone.checked);
+  dialogues.reglages.addEventListener('change', () => {
     garder();
     appliquerZone();
-    if (target.name === 'montrerGestes' && target.checked) {
-      dialogues.reglages.close();
-      dialogues.gestes.showModal();
-    }
     dessiner();
   });
   map.on('moveend', dessiner);

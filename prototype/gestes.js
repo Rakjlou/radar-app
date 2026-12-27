@@ -12,7 +12,7 @@ const SWIPE_AXE = 1.5; // l'axe du swipe domine l'autre d'au moins ce rapport
 // surface : élément qui reçoit les doigts. zoneTemps : élément qui délimite la zone temps, sans les intercepter.
 // actions : actif() -> gestes écoutés ou non, tap, doubleTap, swipe(direction), deuxDoigts(actif),
 // appuiLong(tenu) : vrai dès l'appui reconnu, faux au relâchement ou si un second doigt se pose ; et pour le temps :
-// tempsTouche, tempsDebut() -> accepté ou non, tempsGlisse(dx), tempsAnnule.
+// tempsDebut, tempsGlisse(dx), tempsFin(annule).
 export function ecouterGestes(surface, zoneTemps, actions) {
   const doigts = new Set();
   let mode = 'fini'; // contact, glisse, temps, appui, deuxDoigts ou fini
@@ -79,7 +79,8 @@ export function ecouterGestes(surface, zoneTemps, actions) {
       if (Math.hypot(dx, dy) <= TOLERANCE) return;
       clearTimeout(minuteurAppui);
       mode = 'glisse';
-      if (depart.temps) mode = Math.abs(dx) > Math.abs(dy) && actions.tempsDebut() ? 'temps' : 'fini';
+      if (depart.temps) mode = Math.abs(dx) > Math.abs(dy) ? 'temps' : 'fini';
+      if (mode === 'temps') actions.tempsDebut();
       depart.id = e.pointerId;
       dernierX = e.clientX;
     } else if (mode === 'temps' && e.pointerId === depart.id) {
@@ -99,7 +100,7 @@ export function ecouterGestes(surface, zoneTemps, actions) {
       actions.appuiLong(false);
     } else if (mode === 'temps') {
       if (e.pointerId !== depart.id) return;
-      if (annule) actions.tempsAnnule();
+      actions.tempsFin(annule);
       mode = 'fini';
     } else if (!annule && mode === 'contact') {
       if (e.timeStamp - depart.t < APPUI_LONG) toucher(e);
@@ -113,8 +114,8 @@ export function ecouterGestes(surface, zoneTemps, actions) {
   surface.addEventListener('contextmenu', (e) => e.preventDefault());
 
   function toucher(e) {
-    if (depart.temps) actions.tempsTouche();
-    else if (depart.second) actions.doubleTap();
+    if (depart.temps) return;
+    if (depart.second) actions.doubleTap();
     else tapEnAttente = { x: e.clientX, y: e.clientY, minuteur: setTimeout(confirmerTap, DOUBLE_TAP) };
   }
 

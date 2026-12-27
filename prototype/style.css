@@ -70,25 +70,33 @@ body {
   border-radius: 20px;
   pointer-events: none;
 }
-#zone-temps.remontee {
-  bottom: calc(env(safe-area-inset-bottom) + 40px);
-  height: 96px;
-}
 #zone-temps.visible { background: rgb(47 125 225 / .16); }
 
-/* Repère affiché tant que la zone est prête à glisser. */
-#zone-temps::after {
-  content: '';
+/* Ligne du temps, en haut de la zone pour que le pouce ne la cache pas.
+   Trait : « maintenant ». Pastille : instant affiché. Entre les deux, le chemin parcouru. */
+#ligne {
+  --debut: min(var(--maintenant), var(--instant));
+  --fin: max(var(--maintenant), var(--instant));
   position: absolute;
-  inset: 45px 25% auto;
+  inset: 16px 8px auto;
   height: 6px;
   border-radius: 99px;
-  background: #26313d;
-  box-shadow: 0 0 0 2px rgb(255 255 255 / .85);
+  background: linear-gradient(to right, #b4bfca var(--debut), #2f7de1 var(--debut) var(--fin), #b4bfca var(--fin));
+  box-shadow: 0 0 0 2px rgb(255 255 255 / .9), 0 2px 12px rgb(38 49 61 / .2);
   opacity: 0;
   transition: opacity .15s;
 }
-#zone-temps.arme::after { opacity: 1; }
+#ligne.visible { opacity: 1; }
+#ligne::before, #ligne::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  translate: -50% -50%;
+  border: 2px solid #fff;
+  border-radius: 99px;
+}
+#ligne::before { left: var(--maintenant); width: 8px; height: 34px; background: #26313d; }
+#ligne::after { left: var(--instant); width: 20px; height: 20px; background: #2f7de1; box-shadow: 0 1px 6px rgb(38 49 61 / .4); }
 
 button { font: inherit; color: inherit; }
 
@@ -133,9 +141,6 @@ dialog::backdrop { background: rgb(38 49 61 / .12); }
 dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 dialog header button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #edf0f3; }
 h2 { margin: 0; font-size: 18px; }
-
-dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 16px; margin: 0; }
-dd { margin: 0; color: #5a6877; }
 
 #rendus {
   display: flex;
