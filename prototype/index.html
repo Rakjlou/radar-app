@@ -6,7 +6,15 @@
   <meta name="robots" content="noindex">
   <title>Radar météo, prototype</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="style.css">
+  <script>
+    // Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
+    // Elle est aussi dans l'adresse de chaque fichier, pour ne jamais mélanger deux versions en cache.
+    const VERSION = '0.4';
+    const MODULES = ['main', 'ajout', 'gestes', 'instants', 'meteo', 'recherche', 'rendus'];
+    const imports = Object.fromEntries(MODULES.map((nom) => [`./${nom}.js`, `./${nom}.js?v=${VERSION}`]));
+    document.write(`<link rel="stylesheet" href="style.css?v=${VERSION}">
+      <script type="importmap">${JSON.stringify({ imports })}<\/script>`);
+  </script>
 </head>
 <body>
   <div id="map"></div>
@@ -59,6 +67,7 @@
     <form id="recherche" role="search">
       <input name="nom" type="search" enterkeyhint="search" autocomplete="off" placeholder="Chercher une commune" aria-label="Chercher une commune">
       <ul></ul>
+      <small>Communes : IGN</small>
       <output></output>
     </form>
     <svg id="pin" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 41C16 41 30 25 30 15A14 14 0 1 0 2 15C2 25 16 41 16 41Z"/><circle cx="16" cy="15" r="5"/></svg>
@@ -70,6 +79,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="main.js"></script>
+  <script type="module">import './main.js';</script>
 </body>
 </html>

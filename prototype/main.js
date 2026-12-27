@@ -4,8 +4,6 @@ import { ecouterGestes } from './gestes.js';
 import { dateEtHeure, libelle, listeInstants, maintenant } from './instants.js';
 import { creerAplats, creerIcones } from './rendus.js';
 
-// Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
-const VERSION = '0.4';
 document.querySelector('#version').textContent = `v${VERSION}`;
 
 // Lieux, cadrages et réglages du prototype, conservés d'une visite à l'autre.
@@ -78,7 +76,7 @@ const map = new maplibregl.Map({
   attributionControl: false,
 });
 map.touchZoomRotate.disableRotation();
-map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Communes : IGN' }), 'top-left');
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
 
 const point = document.createElement('div');
 point.id = 'point';

@@ -111,6 +111,19 @@ test('filigrane : version affichée, transparente aux gestes', async () => {
   await seulement(() => toucher({ x: x + width / 2, y: y + height / 2 }), 'texte');
 });
 
+test('chaque fichier local est demandé avec la version', async () => {
+  const demandes = [];
+  const noter = (r) => { if (r.url().startsWith('http://localhost') && r.resourceType() !== 'document') demandes.push(r.url()); };
+  page.on('request', noter);
+  await page.reload();
+  await page.waitForSelector('body.pret', { state: 'attached' });
+  page.off('request', noter);
+  const version = (await page.locator('#version').innerText()).slice(1);
+  const fichiers = demandes.filter((url) => /\.(js|css)/.test(url));
+  assert.ok(fichiers.length > 1);
+  for (const url of fichiers) assert.ok(url.endsWith(`?v=${version}`), url);
+});
+
 test('le tap attend la fin du délai de double tap', async () => {
   await toucher(C);
   assert.equal((await lire()).texte, '');
@@ -328,7 +341,12 @@ const recharger = async () => {
   await page.reload();
   await page.waitForSelector('body.pret', { state: 'attached' });
 };
-const ouvrirAjout = async () => { await glisser(C, 0, -160); await page.waitForSelector('#ajout[open]'); };
+// Chromium ne produit pas de clic pour un toucher qui suit de trop près un swipe.
+const ouvrirAjout = async () => {
+  await glisser(C, 0, -160);
+  await page.waitForSelector('#ajout[open]');
+  await attendre(700);
+};
 const bouton = (nom) => page.getByRole('button', { name: nom, exact: true });
 const nomSousPin = (nom) => page.waitForFunction((n) => document.querySelector('#validation h2').textContent === n, nom);
 
@@ -407,6 +425,7 @@ for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touch
     await toucher(T);
     await glisser(T, 100, 0);
     await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
+    await repos();
     await ouvrirAjout();
     await glisser(C, -150, 0);
     await annuler();
@@ -419,6 +438,7 @@ test('option : supprimer un lieu', async () => {
   await ouvrirAjout();
   assert.equal(await page.locator('#lieux').isVisible(), false);
   await bouton('Annuler').tap();
+  await repos();
   await regler('suppression');
   await glisser(C, 140, 0); // Lyon, le dernier
   await repos();
