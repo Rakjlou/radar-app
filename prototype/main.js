@@ -2,7 +2,7 @@ import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-
 import { preparerAjout } from './ajout.js';
 import { ecouterGestes } from './gestes.js';
 import { dateEtHeure, libelle, listeInstants, maintenant } from './instants.js';
-import { creerAplats, creerIcones } from './rendus.js';
+import { creerMotif } from './motif.js';
 
 document.querySelector('#version').textContent = `v${VERSION}`;
 
@@ -46,14 +46,13 @@ const formReglages = dialogues.reglages.querySelector('form');
 const options = formReglages.elements;
 const cases = [...formReglages.querySelectorAll('[type=checkbox]')];
 if (memoire.reglages) {
-  options.rendu.value = memoire.reglages.rendu;
   for (const c of cases) c.checked = memoire.reglages[c.name];
 }
 
 const garder = () => localStorage.setItem(CLE, JSON.stringify({
   lieux: LIEUX,
   lieu: etat.lieu,
-  reglages: { rendu: options.rendu.value, ...Object.fromEntries(cases.map((c) => [c.name, c.checked])) },
+  reglages: Object.fromEntries(cases.map((c) => [c.name, c.checked])),
 }));
 
 const t0 = maintenant();
@@ -93,11 +92,7 @@ const marqueur = new maplibregl.Marker({ element: point }).setLngLat(depart.poin
 globalThis.radar = { map, etat, instants, iMaintenant, LIEUX };
 
 map.on('load', () => {
-  const premierLabel = map.getStyle().layers.find(({ type }) => type === 'symbol').id;
-  const rendus = {
-    aplats: creerAplats(map, premierLabel),
-    icones: creerIcones(map, premierLabel),
-  };
+  const dessinerMeteo = creerMotif(map, map.getStyle().layers.find(({ type }) => type === 'symbol').id);
   let info; // titre affiché après un tap ou une sauvegarde
   let minuteurInfo;
   let tempsEnCours = false;
@@ -108,11 +103,7 @@ map.on('load', () => {
     detail.textContent = info ? dateEtHeure(t) : libelle(t, t0);
     document.body.classList.toggle('info', !!info);
 
-    const rendu = options.rendu.value;
-    for (const nom in rendus) {
-      map.setLayoutProperty(nom, 'visibility', nom === rendu ? 'visible' : 'none');
-    }
-    rendus[rendu]((t - t0) / 3_600_000);
+    dessinerMeteo((t - t0) / 3_600_000);
 
     // À « maintenant » et sans doigt posé, rien ne couvre la carte.
     ligne.classList.toggle('visible', tempsEnCours || etat.instant !== iMaintenant);
@@ -249,9 +240,7 @@ map.on('load', () => {
   dialogues.reglages.addEventListener('change', () => {
     garder();
     appliquerZone();
-    dessiner();
   });
-  map.on('moveend', dessiner);
   appliquerZone();
   dessiner();
   document.body.classList.add('pret');

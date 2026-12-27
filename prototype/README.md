@@ -10,7 +10,7 @@ npm run test:gestes   # demande Playwright et son Chromium
 
 - `instants.js` : pas de temps du §5 et affichage de l'heure du §1.
 - `meteo.js` : pluie et nuages fictifs en tout point et à tout instant.
-- `rendus.js` : icônes et aplats, dessinés à partir des mêmes données et des mêmes seuils.
+- `motif.js` : aplats à bord net et motifs de nuages et de pluie, dans un calque WebGL de la carte ; `MATRICE` donne l'aspect de chaque combinaison.
 - `gestes.js` : reconnaissance des gestes du §2 ; un contact ne produit qu'un geste.
 - `main.js` : carte, lieux, effet des gestes et réglages du prototype.
 - `ajout.js` : ajout d'un lieu (§4), avec le pin central.
@@ -19,6 +19,6 @@ npm run test:gestes   # demande Playwright et son Chromium
 
 Le filigrane affiche `VERSION`, définie dans `index.html` : `0.<numéro de la PR>`, à changer à chaque PR. Elle figure aussi dans l'adresse des fichiers, pour que le cache ne mélange pas deux versions ; un nouveau module s'ajoute à `MODULES`.
 
-Le bouton en haut à droite ouvre les réglages : le rendu, icônes ou aplats, et l'affichage de la zone temps pour l'essai.
+Le bouton en haut à droite ouvre les réglages : l'affichage de la zone temps, pour l'essai.
 
 Lieux, cadrages, dernier lieu consulté et réglages sont conservés dans le `localStorage` du navigateur ; effacer les données du site les remet à zéro.
