@@ -28,7 +28,7 @@ Style :
 | Couvert | gris plus dense, deux nuages superposés | comme au-dessus : sous la pluie, un seul gris |
 
 - [voulu] Seuils de pluie : faible dès 0,2 mm/h, modérée dès 2,5, forte dès 10 (guide de l'Organisation météorologique mondiale).
-- [voulu] Deux gris pour les nuages : léger dès 30 % de ciel couvert, plus dense dès 62,5 % (5 huitièmes). À confirmer à l'essai.
+- [voulu] Deux gris pour les nuages : léger dès 30 % de ciel couvert, plus dense quand au moins deux couches (basse, moyenne, haute) atteignent 30 % chacune. La météo fictive du prototype, sans couches, garde le seuil de 62,5 % en attendant les vraies données.
 - Entre les deux gris, le changement de ton suffit : seul le bord extérieur des nuages a un trait. Une bande étroite de gris léger autour d'un ciel couvert reste sans motif.
 
 - [voulu] Peu de motifs identiques : ils sont bien espacés dans une grande zone, et chaque zone en a au moins un, même une petite poche, en réduit si la place manque.
@@ -110,9 +110,17 @@ Décisions de Noé, 27 décembre 2026 :
 
 - [voulu] Service maison plutôt que LibreWXR, qui n'a ni le radar 500 m ni PIAF.
 - [voulu] Radar et PIAF chez Météo-France ; AROME-PI, AROME et ARPEGE dans les fichiers ouverts d'Open-Meteo.
-- Seuils de pluie et de nuages : voir §1. [proposé] Avec les vraies données, gris dense quand deux couches de nuages se superposent : au seuil de 62,5 %, 84 % de la carte serait en gris dense.
+- Seuils de pluie et de nuages : voir §1. Le gris dense suit le nombre de couches : au seuil de 62,5 %, 84 % de la carte serait en gris dense.
 - [voulu] App personnelle pour le moment, fond de carte OpenFreeMap. À revoir si elle est publiée.
-- [voulu] À l'étape 3, limiter et optimiser les appels aux API : seul le service appelle Météo-France, rien n'est demandé deux fois, et on reste loin des quotas (850 requêtes par 5 min pour le radar, 100 par minute pour les autres). [proposé] Radar toutes les 5 min, PIAF seulement quand l'app est ouverte. Détail dans l'étude.
+- [voulu] À l'étape 3, limiter et optimiser les appels aux API : seul le service appelle Météo-France, rien n'est demandé deux fois, et on reste loin des quotas (850 requêtes par 5 min pour le radar, 100 par minute pour les autres). Radar toutes les 5 min ; PIAF seulement quand l'app est ouverte, une prévision par quart d'heure au plus. Détail dans l'étude.
+
+Service, plan validé par Noé le 27 décembre 2026 :
+
+- [voulu] Il tourne sur le VPS de Noé et se gère avec son outil [nginx-site](https://github.com/Rakjlou/nginx-site) : `install`, `update`, `start`, `stop`, `status`, `logs`. L'outil fournit l'utilisateur système, nginx, le HTTPS et systemd ; pas de Docker. Le dépôt porte à sa racine `nginx-site.json`, et le script d'installation prépare Python et les dépendances avec [uv](https://docs.astral.sh/uv/). Données et environnement Python restent hors du dépôt cloné ; mot de passe et clé vont dans `config/.env`.
+- [voulu] Accès réservé : un mot de passe, saisi une fois sur le téléphone. Sans lui, le service refuse tout et n'appelle personne. Ni le mot de passe ni la clé ne figurent dans le dépôt ou la page publique.
+- [voulu] Par instant, deux images WebP sans perte de toute la France, en projection Mercator : la pluie (environ 840 m, 32 niveaux) et les nuages (environ 1,7 km, 16 niveaux : couverture totale et deuxième couche la plus couverte). Elles portent des valeurs : l'app choisit seuils et couleurs.
+- [voulu] À l'ouverture, l'app charge l'instant présent, puis 30 min de chaque côté ; le reste, à la demande.
+- Les fichiers d'Open-Meteo se lisent par blocs de 256 Ko, sans les télécharger en entier.
 
 Délais mesurés : radar 2 min, PIAF 9 min, AROME-PI 33 min.
 
@@ -126,6 +134,13 @@ Sources :
 
 1. **Prototype web, fausses données.** Tous les gestes, la lueur, l'ajout de lieu. Fini quand Noé l'a essayé sur son téléphone et a tranché les points [proposé].
 2. **Étude des données.** Répondre à la liste du §5 avec de vraies requêtes ; comparer LibreWXR à un service maison.
-3. **Service.** Récupère, archive et sert les images de pluie et de nuages par instant.
+3. **Service.** Récupère, archive et sert les images de pluie et de nuages par instant. Fini quand le prototype montre la vraie météo sur le téléphone de Noé. Tâches :
+   1. radar et format des images ;
+   2. modèles : pluie et nuages ;
+   3. PIAF à la demande ;
+   4. rythme et archive de 24 h ;
+   5. accès réservé ;
+   6. installation sur le VPS avec nginx-site ;
+   7. vraie météo dans le prototype.
 4. **App Android.** Gestes validés à l'étape 1, données de l'étape 3.
 5. **Plus tard.** Widget d'écran d'accueil qui montre la carte et ouvre l'app. Android n'y autorise que le toucher et le défilement vertical.

@@ -143,7 +143,7 @@ Sur l'image radar du 30 septembre, la part « forte » passe de 10 à 4 % de la 
 
 Du 20 au 27 décembre, dans AROME-PI, les nuages couvrent en moyenne 88 % de la carte au seuil de 30 %, 86 % à 50 % et 84 % à 62,5 %. Le seuil ne change presque rien : les nuages du modèle sont le plus souvent présents ou absents. Le mois de décembre est défavorable : refaire la mesure en été.
 
-**Entre les deux gris**, un second seuil de couverture ne servirait donc à rien : 79 % de la carte dépasse déjà 95 %. Le nombre de couches sépare mieux. Le prototype utilise 62,5 % pour l'essai, avec de fausses données : sur les vraies, presque tout serait gris dense. Proposition pour les vraies données :
+**Entre les deux gris**, un second seuil de couverture ne servirait donc à rien : 79 % de la carte dépasse déjà 95 %. Le nombre de couches sépare mieux. Le prototype utilise 62,5 % pour l'essai, avec de fausses données : sur les vraies, presque tout serait gris dense. Règle retenue par Noé pour les vraies données :
 
 | Aplat | Règle | Part de la carte, 20 au 27 décembre |
 |---|---|---|
