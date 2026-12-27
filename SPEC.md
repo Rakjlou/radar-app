@@ -34,21 +34,25 @@ Style :
 
 | Geste | Zone | Effet | Statut |
 |---|---|---|---|
-| Glisser à l'horizontale | centre | se déplacer dans le temps, au pas le plus fin disponible ; cran et vibration à « maintenant » | voulu |
+| Glisser à l'horizontale | centre | déplacer la frise du temps, vers la gauche pour aller vers le futur, au pas le plus fin disponible ; cran et vibration à « maintenant » | voulu |
 | Glisser à la verticale | centre | zoomer sur le point central | voulu |
 | Deux doigts | carte | déplacer et zoomer | voulu |
 | Tap | centre | afficher nom du lieu, date et heure visualisées | voulu |
 | Double tap | centre | revenir au cadrage sauvegardé du lieu et à « maintenant » | voulu |
+| Swipe horizontal | centre | lieu suivant (vers la gauche) ou précédent, en boucle : après le dernier vient le premier | voulu |
+| Swipe vers le haut | centre | ouvrir l'ajout de lieu | voulu |
 | Tap | pin d'un autre lieu | passer à ce lieu | voulu |
 | Tap | pin du lieu courant | le replacer au centre, au zoom actuel | voulu |
 | Appui long | centre | sauvegarder position et zoom, sans déplacer le point du lieu | voulu |
 
-- [voulu] Chaque lieu sauvegardé a un pin, à sa position réelle. Pour atteindre un lieu hors de l'écran, on dézoome ou on déplace la carte.
-- [proposé] Vers la droite on avance dans le temps ; vers le bas on agrandit, comme le zoom à un doigt de Google Maps.
+- [voulu] Chaque lieu sauvegardé a un pin, à sa position réelle. Pour atteindre un lieu hors de l'écran : swipe, dézoom ou déplacement de la carte.
+- [voulu] Un swipe se distingue d'un glissement par sa vitesse.
+- [proposé] C'est un swipe si le geste dure moins de 0,5 s et que le doigt se lève en pleine vitesse. Vers le bas il n'y a pas de swipe : on zoome.
+- [proposé] Vers le bas on agrandit, comme le zoom à un doigt de Google Maps.
 - [proposé] L'axe se choisit au début du glissement et ne change plus : une diagonale ne fait jamais les deux.
 - [proposé] Des pins superposés : le plus proche du doigt s'ouvre, puis chaque toucher passe au suivant.
 - [proposé] Toucher le pin du lieu courant déjà au centre affiche les infos, comme un tap ordinaire.
-- Provisoire : « Ajouter un lieu » est dans le panneau de réglages du prototype, l'accès définitif reste à trouver.
+- Provisoire : « Ajouter un lieu » est aussi dans le panneau de réglages du prototype.
 
 Plus tard, à revoir :
 
