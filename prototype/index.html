@@ -9,7 +9,7 @@
   <script>
     // Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
     // Elle est aussi dans l'adresse de chaque fichier, pour ne jamais mélanger deux versions en cache.
-    const VERSION = '0.12';
+    const VERSION = '0.13';
     const MODULES = ['main', 'ajout', 'gestes', 'instants', 'meteo', 'motif', 'recherche'];
     const imports = Object.fromEntries(MODULES.map((nom) => [`./${nom}.js`, `./${nom}.js?v=${VERSION}`]));
     document.write(`<link rel="stylesheet" href="style.css?v=${VERSION}">
