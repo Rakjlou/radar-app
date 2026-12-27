@@ -164,9 +164,7 @@ Projets proches :
 | EUMETSAT, si utilisé | CC BY 4.0 pour les données « Core » (images horaires ; à confirmer pour le pas de 10 min) | « Contains modified EUMETSAT Meteosat data 2026 » |
 | Fond de carte | données ODbL | OpenFreeMap © OpenMapTiles, données OpenStreetMap |
 
-Toutes admettent un usage commercial avec mention. Un petit « i » dans un coin de la carte suffirait à les regrouper.
-
-**À corriger dès maintenant** : le prototype est public et n'affiche pas la mention OpenStreetMap et OpenMapTiles, que ces licences exigent.
+Toutes admettent un usage commercial avec mention. Un petit « i » dans un coin de la carte suffirait à les regrouper. Le prototype le fait déjà pour le fond de carte.
 
 ## Clé Météo-France
 
