@@ -61,10 +61,6 @@ class FichierDistant:
         return octets[start - premier * BLOC : end - premier * BLOC]
 
 
-def ouvrir(adresse):
-    return OmFileReader.from_fsspec(FichierDistant(adresse), "")
-
-
 def dernier_passage(source):
     """Heure du dernier passage complet et instants qui ont une image de pluie."""
     _, modeles = SOURCES[source]
@@ -79,7 +75,8 @@ def dernier_passage(source):
     return datetime.fromisoformat(description["reference_time"]), instants[1:]
 
 
-def reechantillonner(fichier, nom, zoom):
+def lire(fichier, nom, zoom):
+    """Valeurs de la zone utile, puis lignes et colonnes de la grille commune dans ces valeurs."""
     variable = fichier.get_child_by_name(nom)
     # Les bords de l'emprise passent par le centre des points ; la première ligne est au sud.
     emprise = re.search(r"BBOX\[(.+?)\]", fichier.get_child_by_name("crs_wkt").read_scalar())[1]
@@ -88,19 +85,32 @@ def reechantillonner(fichier, nom, zoom):
     lignes = (lat - sud) / (nord - sud) * (variable.shape[0] - 1)
     colonnes = (lon - ouest) / (est - ouest) * (variable.shape[1] - 1)
 
-    # Seulement la zone utile, avec le point suivant pour interpoler.
+    # Le point suivant sert à interpoler.
     bas, gauche = int(lignes.min()), int(colonnes.min())
     valeurs = variable[bas : int(lignes.max()) + 2, gauche : int(colonnes.max()) + 2]
-    return map_coordinates(valeurs, np.meshgrid(lignes - bas, colonnes - gauche, indexing="ij"), order=1)
+    return valeurs, lignes - bas, colonnes - gauche
 
 
-def convertir(source, passage, instant):
-    """Niveaux de pluie et de nuages sur la grille, pour un instant d'un passage."""
-    pas_par_heure, modeles = SOURCES[source]
-    fichiers = {
-        modele: ouvrir(f"{ADRESSE}/{modele}/{passage:%Y/%m/%d/%H%MZ}/{instant:%Y-%m-%dT%H%M}.om")
-        for modele in modeles
-    }
-    pluie = reechantillonner(next(iter(fichiers.values())), "precipitation", 7) * pas_par_heure
-    couches = [reechantillonner(fichiers[modele], nom, 6) / 100 for modele, noms in modeles.items() for nom in noms]
-    return grille.coder_pluie(pluie), grille.coder_nuages(couches)
+def telecharger(source, passage, instant):
+    """Champs bruts, la pluie puis les couches de nuages, et octets reçus. Le calcul est dans `convertir`."""
+    _, modeles = SOURCES[source]
+    champs, octets = [], 0
+    for modele, couches in modeles.items():
+        distant = FichierDistant(f"{ADRESSE}/{modele}/{passage:%Y/%m/%d/%H%MZ}/{instant:%Y-%m-%dT%H%M}.om")
+        fichier = OmFileReader.from_fsspec(distant, "")
+        if not champs:
+            champs.append(lire(fichier, "precipitation", 7))
+        champs += [lire(fichier, couche, 6) for couche in couches]
+        octets += sum(map(len, distant.blocs.values()))
+    return champs, octets
+
+
+def reechantillonner(valeurs, lignes, colonnes):
+    return map_coordinates(valeurs, np.meshgrid(lignes, colonnes, indexing="ij"), order=1)
+
+
+def convertir(source, champs):
+    """Niveaux de pluie et de nuages sur la grille."""
+    pas_par_heure, _ = SOURCES[source]
+    pluie, *couches = [reechantillonner(*champ) for champ in champs]
+    return grille.coder_pluie(pluie * pas_par_heure), grille.coder_nuages([couche / 100 for couche in couches])
