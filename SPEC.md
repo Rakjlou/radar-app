@@ -1,0 +1,90 @@
+# Radar météo gestuel : spécification
+
+App Android plein écran : une carte, la pluie, les nuages. Presque aucun texte, tout aux gestes.
+Référence fonctionnelle : meteoetradar.com.
+
+Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher avec lui avant de la figer.
+
+## 1. Écran par défaut
+
+- [voulu] Uniquement la carte du lieu courant, avec pluie et nuages.
+- [voulu] À « maintenant » : aucune heure affichée.
+- [voulu] Hors de « maintenant » : heure seule si même jour, date et heure sinon.
+
+## 2. Gestes
+
+| Geste | Zone | Effet | Statut |
+|---|---|---|---|
+| Toucher puis glisser | bas, au centre | se déplacer dans le temps, au pas le plus fin disponible | voulu |
+| Deux doigts | carte | déplacer et zoomer | voulu |
+| Tap | centre | afficher nom du lieu, date et heure visualisées | voulu |
+| Double tap | centre | revenir au cadrage sauvegardé du lieu | voulu |
+| Swipe horizontal | centre | lieu précédent / suivant | voulu |
+| Swipe vers le haut | centre | ouvrir l'ajout de lieu | voulu |
+| Appui long | centre | sauvegarder position et zoom | voulu |
+
+À trancher :
+
+- [proposé] Glisser directement en bas, sans clic préalable ; cran haptique à « maintenant ».
+- [proposé] Remonter la zone temps au-dessus de la zone du geste système Android.
+- [proposé] Le double tap ramène aussi à « maintenant » (sinon aucun geste ne le fait).
+- [proposé] L'appui long enregistre le cadrage sans déplacer le point du lieu.
+- [proposé] Suppression d'un lieu depuis le panneau d'ajout (absente de la demande initiale).
+- [proposé] Gestes montrés une seule fois, au premier lancement.
+- [proposé] Icônes pluie / nuages visibles seulement après un tap (l'idée des icônes vient de Noé, « peut-être »).
+
+Contrainte : le tap simple attend l'expiration du délai de double tap.
+
+## 3. Sauvegarde du cadrage [voulu]
+
+1. L'appui long démarre un minuteur ; une lueur monte sur les bords de l'écran.
+2. À la fin du minuteur, la lueur est à son maximum et le cadrage est sauvegardé.
+3. Courte pause, puis deux scintillements brefs confirment la sauvegarde.
+
+Relâcher avant la fin annule [proposé].
+
+## 4. Ajout d'un lieu [voulu]
+
+- Formulaire intégré à la carte, simple et élégant.
+- Pin fixe au centre, la carte bouge dessous ; ou barre de recherche par nom.
+- Le lieu ajouté va en fin de liste et s'ouvre aussitôt.
+- Annuler ramène au lieu d'où l'on vient, dans son état par défaut. L'état non sauvegardé peut être perdu.
+
+## 5. Données
+
+France métropolitaine d'abord, via un service auto-hébergé.
+
+| Période | Source | Pas | Résolution |
+|---|---|---|---|
+| Passé | mosaïque radar Météo-France | 5 min | jusqu'à ~500 m |
+| 0 à 3 h | PIAF lame d'eau | 5 min | 1 km |
+| 3 à 6 h | AROME-PI | 15 min | ~1,3 à 2,5 km |
+| 6 h à 2 j | AROME | 1 h | ~1,3 à 2,5 km |
+| 2 à 4 j | ARPEGE Europe | 1 h | ~11 km |
+
+- Nuages : modèles ci-dessus, ou EUMETView (WMS) pour l'imagerie satellite.
+- La profondeur du passé dépend de ce que le service archive.
+- Au-delà de 4 jours ou hors d'Europe : Open-Meteo, plus tard.
+
+Rien de cela n'a été testé en direct. À vérifier avant de coder le service :
+
+- [ ] PIAF est-il servi par l'API, sous quel format, avec quel délai ?
+- [ ] Quotas du portail Météo-France et taille des fichiers par échéance
+- [ ] Nébulosité disponible dans AROME-PI
+- [ ] Raccord visuel entre radar observé et prévision
+- [ ] Fond de carte : fournisseur, licence, clé (CARTO sert désormais des tuiles « API key required »)
+
+Sources :
+- https://portail-api.meteofrance.fr/
+- https://donneespubliques.meteofrance.fr/client/document/descriptif-piaf-rr_vf_272.pdf
+- https://donneespubliques.meteofrance.fr/client/document/descriptiftechnique_radar_donneespubliques_v1-1_20240116_363.pdf
+- https://open-meteo.com/en/docs/meteofrance-api
+- https://github.com/JoshuaKimsey/LibreWXR (serveur radar auto-hébergé, à étudier avant d'écrire le nôtre)
+
+## 6. Étapes
+
+1. **Prototype web, fausses données.** Tous les gestes, la lueur, l'ajout de lieu. Fini quand Noé l'a essayé sur son téléphone et a tranché les points [proposé].
+2. **Étude des données.** Répondre à la liste du §5 avec de vraies requêtes ; comparer LibreWXR à un service maison.
+3. **Service.** Récupère, archive et sert les images de pluie et de nuages par instant.
+4. **App Android.** Gestes validés à l'étape 1, données de l'étape 3.
+5. **Plus tard.** Widget d'écran d'accueil qui montre la carte et ouvre l'app. Android n'y autorise que le toucher et le défilement vertical.
