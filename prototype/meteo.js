@@ -7,7 +7,7 @@ const lisser = (x) => x * x * (3 - 2 * x);
 const melanger = (a, b, f) => a + (b - a) * f;
 const rampe = (min, max, x) => lisser(Math.min(1, Math.max(0, (x - min) / (max - min))));
 
-function hachage(x, y, z) {
+export function hachage(x, y, z) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1440662683);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
@@ -32,12 +32,13 @@ export function meteo(lon, lat, heures) {
   const averse = 0.65 * bruit(x / 95 + 40, y / 95, heures / 5) + 0.35 * bruit(x / 38, y / 38 + 70, heures / 2);
   const humidite = 0.6 * front + 0.4 * averse;
   return {
-    nuages: rampe(0.4, 0.62, humidite),
+    // Quelques trouées, pour montrer aussi la pluie sans nuages.
+    nuages: rampe(0.4, 0.62, humidite) * (1 - rampe(0.7, 0.8, bruit(x / 140, y / 140 + 20, heures / 10))),
     pluie: 45 * Math.max(0, humidite - 0.53) ** 1.5,
   };
 }
 
-// Seuils de pluie en mm/h, communs aux deux rendus.
+// Seuils de pluie en mm/h, du plus faible au plus fort.
 export const SEUILS_PLUIE = [0.2, 1, 3];
 export const SEUIL_NUAGES = 0.3;
 

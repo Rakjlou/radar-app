@@ -18,8 +18,16 @@ Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher
 Style :
 
 - [voulu] Par défaut, une carte simplifiée au style moderne et épuré, tant que l'impact technique reste limité. Ne pas réinventer la roue : partir d'un style existant.
-- [voulu, probable] Pluie et nuages en icônes stylées posées sur la carte. À confirmer à l'essai du prototype.
-- [proposé] Pluie et nuages en aplats de couleur doux. Présents dans le prototype pour comparer avec les icônes ; Noé tranchera.
+- [voulu] Pluie et nuages en aplats de couleur au bord net et bien visible. Leur intérieur porte une texture discrète, le style « Motif » : de petits nuages blancs espacés.
+- [voulu] L'aspect de chaque combinaison vient d'une matrice, à laquelle un autre phénomène pourra s'ajouter :
+
+| | Pas de pluie | Pluie faible, modérée, forte |
+|---|---|---|
+| Ciel clair | carte nue | aplat bleu à violet, une à trois gouttes |
+| Nuages | aplat gris, nuages | aplat plus dense, nuages avec un à trois traits de pluie |
+
+- [voulu] Peu de motifs identiques : ils sont bien espacés dans une grande zone, et chaque zone en a au moins un, même une petite poche, en réduit si la place manque.
+- Un motif ne touche pas les bords à l'arrêt et évite les noms de villes. Une poche de quelques pixels, où il serait illisible, reste sans motif.
 - Vue satellite : éventuelle, plus tard, hors du prototype.
 
 ## 2. Gestes

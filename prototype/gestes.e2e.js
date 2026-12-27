@@ -349,6 +349,8 @@ const recharger = async () => {
 };
 // Chromium ne produit pas de clic pour un toucher qui suit de trop près un swipe.
 const ouvrirAjout = async () => {
+  // Tuiles et motifs posés : sans carte graphique, un dessin en cours ralentit le geste simulé au-delà de la durée d'un swipe.
+  await page.evaluate(() => new Promise((pose) => { radar.map.once('idle', pose).triggerRepaint(); }));
   await glisser(C, 0, -160);
   await page.waitForSelector('#ajout[open]');
   await attendre(700);
@@ -358,7 +360,6 @@ const nomSousPin = (nom) => page.waitForFunction((n) => document.querySelector('
 
 test('rechargement : cadrage et réglages conservés, retour à « maintenant »', async () => {
   await regler('voirZone');
-  await page.locator('[name=rendu][value=aplats]').evaluate((c) => c.click());
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
   await poser(C); await attendre(1700); await lever();
   await glisser(T, 120, 0);
@@ -368,7 +369,7 @@ test('rechargement : cadrage et réglages conservés, retour à « maintenant »
   const apres = await lire();
   assert.equal(apres.cadrages, avant.cadrages);
   assert.deepEqual([apres.centre, apres.zoom, apres.instant], [[0, 46], 6, 0]);
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#reglages :checked')].map((c) => c.value)), ['aplats', 'on']);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#reglages :checked')].map((c) => c.value)), ['on']);
   assert.ok(await page.locator('#zone-temps.visible').count());
 });
 
@@ -382,7 +383,7 @@ test('réglages d\'une version précédente : lus sans erreur, options retirées
   await seulement(() => glisser(T, 120, 0), 'instant', 'texte', 'ligne');
   await glisser(C, -140, 0);
   await repos();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('radar-app')).reglages), { rendu: 'aplats', voirZone: false });
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('radar-app')).reglages), { voirZone: false });
 });
 
 test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de liste et survit', async () => {
@@ -470,4 +471,14 @@ test('supprimer un lieu', async () => {
   assert.deepEqual([(await lire()).lieu, (await lire()).centre], [0, [-4.486, 48.39]]);
   await recharger();
   assert.deepEqual(JSON.parse((await lire()).cadrages).map(({ nom }) => nom), ['Brest']);
+});
+
+test('contexte graphique perdu puis rendu : la pluie et les nuages reviennent', async () => {
+  await page.evaluate(async () => {
+    const perte = radar.map.getCanvas().getContext('webgl2').getExtension('WEBGL_lose_context');
+    perte.loseContext();
+    await new Promise((fini) => setTimeout(fini, 300));
+    perte.restoreContext();
+  });
+  await page.waitForFunction(() => radar.map.getLayer('motif'));
 });
