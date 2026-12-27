@@ -10,11 +10,12 @@ const SWIPE_DUREE = 800; // ms
 const SWIPE_AXE = 1.5; // l'axe du swipe domine l'autre d'au moins ce rapport
 
 // surface : élément qui reçoit les doigts. zoneTemps : élément qui délimite la zone temps, sans les intercepter.
-// actions : tap, doubleTap, appuiLong, swipe(direction), deuxDoigts(actif), et pour le temps :
+// actions : actif() -> gestes écoutés ou non, tap, doubleTap, swipe(direction), deuxDoigts(actif),
+// appuiLong(tenu) : vrai dès l'appui reconnu, faux au relâchement ou si un second doigt se pose ; et pour le temps :
 // tempsTouche, tempsDebut() -> accepté ou non, tempsGlisse(dx), tempsAnnule.
 export function ecouterGestes(surface, zoneTemps, actions) {
   const doigts = new Set();
-  let mode = 'fini'; // contact, glisse, temps, deuxDoigts ou fini
+  let mode = 'fini'; // contact, glisse, temps, appui, deuxDoigts ou fini
   let depart; // premier contact
   let dernierX;
   let tapEnAttente; // { x, y, minuteur }
@@ -36,12 +37,17 @@ export function ecouterGestes(surface, zoneTemps, actions) {
   };
 
   surface.addEventListener('pointerdown', (e) => {
-    if (e.button) return;
+    if (e.button || !actions.actif()) return;
     doigts.add(e.pointerId);
 
     if (doigts.size > 1) {
       if (mode === 'fini' || mode === 'temps') return;
       clearTimeout(minuteurAppui);
+      if (mode === 'appui') {
+        mode = 'fini';
+        actions.appuiLong(false);
+        return;
+      }
       mode = 'deuxDoigts';
       actions.deuxDoigts(true);
       return;
@@ -60,8 +66,8 @@ export function ecouterGestes(surface, zoneTemps, actions) {
     // Un second tap tenu trop longtemps ne doit pas écraser le cadrage sauvegardé.
     if (!temps && !second) {
       minuteurAppui = setTimeout(() => {
-        mode = 'fini';
-        actions.appuiLong();
+        mode = 'appui';
+        actions.appuiLong(true);
       }, APPUI_LONG);
     }
   });
@@ -89,6 +95,8 @@ export function ecouterGestes(surface, zoneTemps, actions) {
 
     if (mode === 'deuxDoigts') {
       if (doigts.size < 2) actions.deuxDoigts(false);
+    } else if (mode === 'appui') {
+      actions.appuiLong(false);
     } else if (mode === 'temps') {
       if (e.pointerId !== depart.id) return;
       if (annule) actions.tempsAnnule();
