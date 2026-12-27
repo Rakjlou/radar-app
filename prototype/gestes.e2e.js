@@ -8,7 +8,7 @@ import { setTimeout as attendre } from 'node:timers/promises';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const PORT = 8123;
 const C = { x: 200, y: 400 }; // au centre
-const T = { x: 200, y: 800 }; // dans la zone temps
+const T = { x: 200, y: 600 }; // plus bas, loin des pins
 
 let serveur, navigateur, page, cdp;
 
@@ -54,9 +54,25 @@ const bouger = (...points) => envoyer('touchMove', ...points);
 const lever = (...leves) => envoyer('touchEnd', ...leves); // sans argument : tous les doigts
 const plus = ({ x, y }, dx, dy) => ({ x: x + dx, y: y + dy });
 
+// Geste daté : [position, ms depuis le début]. L'horodatage est imposé, la lenteur de la machine n'y change rien.
+async function suivre(...points) {
+  const debut = Date.now() / 1000;
+  const dater = (type, t, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints, timestamp: debut + t / 1000 });
+  for (const [i, [{ x, y }, t]] of points.entries()) await dater(i ? 'touchMove' : 'touchStart', t, { x, y, id: 0 });
+  await dater('touchEnd', points.at(-1)[1] + 5);
+}
+// Geste bref, levé en pleine vitesse.
+async function swiper(de, dx, dy, pas = 5) {
+  await suivre([de, 0], ...Array.from({ length: pas }, (_, i) => [plus(de, dx * (i + 1) / pas, dy * (i + 1) / pas), 20 * (i + 1)]));
+}
+// Glissement posé : le doigt part, dépasse la durée d'un swipe, puis parcourt la distance.
 async function glisser(de, dx, dy, pas = 10) {
+  const r = 12 / Math.hypot(dx, dy);
+  const debut = plus(de, dx * r, dy * r);
   await poser(de);
-  for (let i = 1; i <= pas; i++) await bouger(plus(de, dx * i / pas, dy * i / pas));
+  await bouger(debut);
+  await attendre(520);
+  for (let i = 0; i <= pas; i++) await bouger(plus(debut, dx * i / pas, dy * i / pas));
   await lever();
 }
 async function toucher(p) {
@@ -64,10 +80,6 @@ async function toucher(p) {
   await lever();
 }
 const repos = () => attendre(900); // délai du double tap, animation et inertie
-const regler = (...noms) => page.evaluate((n) => {
-  for (const nom of n) document.querySelector(`[name=${nom}]`).click();
-}, noms);
-
 const lire = () => page.evaluate(() => {
   const { map, etat, iMaintenant, LIEUX } = radar;
   return {
@@ -142,44 +154,141 @@ test('second tap tenu : rien, surtout pas de sauvegarde', () => seulement(async 
   await lever();
 }));
 
-test('swipes horizontaux : lieu suivant puis précédent', async () => {
-  const { apres } = await seulement(() => glisser(C, -140, 15), 'lieu', 'centre');
+test('glisser : un seul effet, choisi au départ et gardé jusqu\'au bout', async () => {
+  const chemin = async (...points) => {
+    await poser(T);
+    for (const [i, [dx, dy]] of points.entries()) {
+      await bouger(plus(T, dx, dy));
+      if (!i) await attendre(520);
+    }
+    await lever();
+  };
+  await seulement(() => chemin([20, 5], [30, 60], [120, -150]), 'instant', 'texte', 'ligne');
+  await seulement(() => chemin([5, 20], [90, 40], [-140, 60]), 'zoom');
+});
+for (const [nom, dx, dy, champs] of [
+  ['plutôt horizontale', 130, 100, ['instant', 'texte', 'ligne']],
+  ['plutôt verticale', 100, 130, ['zoom']],
+  ['vers le haut à gauche', -100, -130, ['zoom']],
+]) {
+  test(`glisser en diagonale ${nom} : un seul effet`, () => seulement(() => glisser(C, dx, dy, 20), ...champs));
+}
+test('hésitation sous le seuil du choix : rien', () => seulement(() => glisser(C, 14, 14)));
+
+test('swipes horizontaux : lieu suivant puis précédent, sans toucher au temps', async () => {
+  const { apres } = await seulement(() => swiper(C, -140, 15), 'lieu', 'centre');
   assert.equal(apres.lieu, 1);
-  await glisser(C, 140, -15);
-  await repos();
+  await seulement(() => swiper(C, 140, -15), 'lieu', 'centre');
   assert.equal((await lire()).lieu, 0);
 });
-
-for (const [sens, dx, suite] of [['suivant', -140, [1, 2, 3, 0, 1]], ['précédent', 140, [3, 2, 1, 0, 3]]]) {
-  test(`liste circulaire : swipes enchaînés pendant l'animation (${sens})`, async () => {
-    await page.evaluate(() => radar.LIEUX.push({ nom: 'Annecy', centre: [6.125, 45.902], zoom: 7 }));
+test('swipe plus long que l\'attente : le temps revient, le lieu change', () => seulement(() =>
+  suivre(...Array.from({ length: 9 }, (_, i) => [plus(C, -25 * i, 0), 45 * i])), 'lieu', 'centre'));
+test('glissement bref mais arrêté avant le lever : le temps, pas le lieu', () => seulement(() =>
+  suivre([C, 0], [plus(C, -20, 0), 210], [plus(C, -60, 0), 250], [plus(C, -100, 0), 290], [plus(C, -101, 0), 440], [plus(C, -101, 0), 480]),
+'instant', 'texte', 'ligne'));
+test('long glissement levé en pleine vitesse : le temps, pas le lieu', () => seulement(async () => {
+  await glisser(C, -150, 0, 3);
+}, 'instant', 'texte', 'ligne'));
+for (const [sens, dx, suite] of [['suivant', -140, [1, 2, 0, 1]], ['précédent', 140, [2, 1, 0, 2]]]) {
+  test(`liste circulaire : swipes enchaînés (${sens})`, async () => {
     const vus = [];
-    let enMouvement = 0;
     for (const _ of suite) {
-      await glisser(C, dx, 0, 3);
-      const { lieu, bouge } = await page.evaluate(() => ({ lieu: radar.etat.lieu, bouge: radar.map.isMoving() }));
-      vus.push(lieu);
-      enMouvement += bouge;
+      await swiper(C, dx, 0, 3);
+      vus.push((await lire()).lieu);
     }
     assert.deepEqual(vus, suite);
-    assert.ok(enMouvement >= suite.length - 1, `${enMouvement} swipes pendant l'animation`);
     await repos();
     const { centre, cadrages } = await lire();
     assert.deepEqual(centre, JSON.parse(cadrages)[suite.at(-1)].centre.map((v) => +v.toFixed(3)));
   });
 }
+test('swipe vers le haut : ajout de lieu', () => seulement(() => swiper(C, 10, -160), 'ajout'));
+test('geste rapide vers le bas : zoom', () => seulement(() => swiper(C, 0, 160), 'zoom'));
+test('swipe trop court : rien', () => seulement(() => swiper(C, -40, 0)));
 
-test('swipe vers le haut : ajout de lieu', () => seulement(() => glisser(C, 10, -160), 'ajout'));
-test('swipe vers le bas, en diagonale ou trop court : rien', () => seulement(async () => {
-  await glisser(C, 0, 160);
-  await glisser(C, 100, -100);
-  await glisser(C, 40, 0);
+test('zoom : vers le bas on agrandit, vers le haut on réduit, autour du centre', async () => {
+  const { avant, apres } = await seulement(() => glisser(T, 5, 160), 'zoom');
+  assert.ok(apres.zoom > avant.zoom + 1 && apres.zoom < avant.zoom + 1.3, `${apres.zoom}`);
+  await seulement(() => glisser(T, 5, -160), 'zoom');
+  assert.ok(Math.abs((await lire()).zoom - avant.zoom) < 0.15); // le premier pas engage le geste, sans zoomer
+});
+test('zoom : bornes, et demi-tour immédiat', async () => {
+  for (let i = 0; i < 2; i++) await glisser({ x: 200, y: 750 }, 0, -600);
+  assert.equal((await lire()).zoom, 4);
+  await glisser(T, 0, 60);
+  assert.ok((await lire()).zoom > 4.2);
+});
+test('zoom : un geste repris par le système rend le zoom de départ', () => seulement(async () => {
+  await poser(T);
+  for (let i = 1; i <= 10; i++) { await bouger(plus(T, 0, -15 * i)); await attendre(30); }
+  assert.ok((await lire()).zoom < 7);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
 }));
-test('glisser lent : rien', () => seulement(async () => {
+test('glisser lentement marche aussi', () => seulement(async () => {
   await poser(C);
   for (let i = 1; i <= 10; i++) { await bouger(plus(C, 15 * i, 0)); await attendre(100); }
   await lever();
-}));
+}, 'instant', 'texte', 'ligne'));
+
+// La tête d'un pin, où on le touche.
+const tete = async (i) => {
+  const { x, y } = await page.evaluate((n) => radar.map.project(radar.LIEUX[n].point ?? radar.LIEUX[n].centre), i);
+  return { x, y: y - 19 };
+};
+const cadrer = (cadrage) => page.evaluate((c) => { radar.map.jumpTo(c); }, cadrage);
+
+test('pins : un par lieu, à leur place ; en toucher un ouvre ce lieu sans changer l\'heure', async () => {
+  await glisser(T, -120, 0);
+  await cadrer({ zoom: 4.5 });
+  assert.equal(await page.locator('.pin').count(), 3);
+  const lyon = await tete(2);
+  const boite = await page.locator('.pin').nth(2).boundingBox();
+  assert.ok(Math.abs(boite.x + boite.width / 2 - lyon.x) < 1 && Math.abs(boite.y + boite.height - lyon.y - 19) < 1);
+  const { apres } = await seulement(() => toucher(lyon), 'lieu', 'centre', 'zoom');
+  assert.deepEqual([apres.lieu, apres.centre, apres.zoom], [2, [4.836, 45.764], 7]);
+  assert.equal(await page.locator('.pin.courant').count(), 1);
+});
+test('pin du lieu courant : retour au centre, zoom gardé ; déjà au centre, un tap ordinaire', async () => {
+  await cadrer({ center: [2.6, 48.6], zoom: 7.5 });
+  const { apres } = await seulement(async () => toucher(await tete(0)), 'centre');
+  assert.deepEqual([apres.centre, apres.zoom], [[2.352, 48.857], 7.5]);
+  await seulement(async () => toucher(await tete(0)), 'texte');
+});
+test('double tap sur un autre pin : retour au cadrage, sans changer de lieu', async () => {
+  await cadrer({ zoom: 4.5 });
+  const { apres } = await seulement(async () => { const p = await tete(2); await toucher(p); await toucher(p); }, 'zoom');
+  assert.equal(apres.zoom, 7);
+});
+test('glisser ou appuyer longuement depuis un pin : les gestes habituels', async () => {
+  await cadrer({ zoom: 4.5 });
+  const p = await tete(2);
+  await seulement(() => glisser(p, -120, 0), 'instant', 'texte', 'ligne');
+  await seulement(async () => { await poser(p); await attendre(1700); await lever(); }, 'cadrages');
+  await seulement(() => glisser(p, 0, -60), 'zoom');
+});
+test('pins superposés : le plus proche du doigt, puis chacun à son tour', async () => {
+  await page.evaluate(() => radar.LIEUX.push({ nom: 'Villeurbanne', centre: [4.8901, 45.7719], zoom: 7 }));
+  await cadrer({ zoom: 4.5 });
+  await toucher(await tete(3));
+  await repos();
+  const vus = [(await lire()).lieu];
+  for (let i = 0; i < 3; i++) {
+    await toucher(await tete(vus.at(-1)));
+    await repos();
+    vus.push((await lire()).lieu);
+  }
+  assert.deepEqual(vus, [3, 2, 3, 2]);
+});
+test('zoomer pendant l\'arrivée sur un lieu : on y arrive quand même', async () => {
+  await cadrer({ zoom: 4.5 });
+  await toucher(await tete(2));
+  await page.waitForFunction(() => radar.map.isMoving());
+  await glisser(T, 0, 60);
+  await repos();
+  const { lieu, centre, zoom } = await lire();
+  assert.deepEqual([lieu, centre], [2, [4.836, 45.764]]);
+  assert.ok(zoom > 7.2 && zoom < 7.6, `${zoom}`);
+});
 
 test('appui long : sauvegarde du cadrage, retrouvé au double tap', async () => {
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
@@ -190,7 +299,7 @@ test('appui long : sauvegarde du cadrage, retrouvé au double tap', async () => 
   await repos();
   assert.deepEqual((await lire()).centre, [0, 46]);
 });
-test('appui long puis glisser : une seule sauvegarde, pas de swipe', () => seulement(async () => {
+test('appui long puis glisser : une seule sauvegarde, ni temps ni zoom', () => seulement(async () => {
   await poser(C);
   await attendre(1700);
   await bouger(plus(C, -150, 0));
@@ -226,18 +335,20 @@ test('un doigt resté posé après deux : la carte ne bouge plus et rien ne se d
     await lever();
   });
 });
-test('pincement avec un doigt dans la zone temps : le temps ne bouge pas', async () => {
-  await seulement(async () => {
-    await deuxDoigts(T, plus(C, 0, 100), [60, 20], [-60, -100]);
-    await lever();
-  }, 'centre', 'zoom');
-});
+test('pincement dont un doigt part en avance : ni temps ni zoom à un doigt', () => seulement(async () => {
+  await poser(C);
+  await bouger(plus(C, -20, 0));
+  await bouger(plus(C, -40, 0));
+  const a = plus(C, -40, 0), b = plus(C, 60, 0);
+  await poser(a, b);
+  for (let i = 1; i <= 10; i++) await bouger(plus(a, -8 * i, 0), plus(b, 8 * i, 0));
+  await lever();
+}, 'centre', 'zoom'));
 
-test('temps : toucher la zone ne fait rien', () => seulement(() => toucher(T)));
 test('temps : glisser, la ligne reste affichée hors de « maintenant »', async () => {
-  const { apres } = await seulement(() => glisser(T, 120, 0), 'instant', 'texte', 'ligne');
+  const { apres } = await seulement(() => glisser(T, -120, 0), 'instant', 'texte', 'ligne');
   assert.ok(apres.instant >= 9 && apres.instant <= 11, `${apres.instant}`);
-  await seulement(() => glisser(T, 100, 0), 'instant', 'texte');
+  await seulement(() => glisser(T, -100, 0), 'instant', 'texte');
   await seulement(() => toucher(C), 'texte');
 });
 test('ligne du temps : position avant, sur et après « maintenant »', async () => {
@@ -247,24 +358,23 @@ test('ligne du temps : position avant, sur et après « maintenant »', async ()
     return Math.sign(Math.round(x('::after') - x('::before')));
   });
   await poser(T);
+  await bouger(plus(T, 12, 0));
+  await attendre(250);
   await bouger(plus(T, 15, 0));
   assert.deepEqual([(await lire()).ligne, await position()], [true, 0]);
   await lever();
   assert.equal((await lire()).ligne, false);
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   assert.equal(await position(), 1);
-  await glisser(plus(T, 120, 0), -250, 0);
+  await glisser(plus(T, -120, 0), 250, 0);
   assert.ok((await lire()).instant < 0);
   assert.equal(await position(), -1);
-});
-test('temps : un glissement vertical dans la zone ne fait rien', async () => {
-  await seulement(() => glisser(T, 10, -160));
 });
 test('temps : un second doigt pendant le glissement est ignoré', async () => {
   const b = plus(T, 100, 0);
   await seulement(async () => {
     await poser(T);
-    for (let i = 1; i <= 10; i++) await bouger(plus(T, 10 * i, 0));
+    for (let i = 1; i <= 10; i++) { await bouger(plus(T, 10 * i, 0)); await attendre(30); }
     await poser(b, C);
     await bouger(b, plus(C, -100, 0));
     await lever(b);
@@ -274,27 +384,28 @@ test('temps : un second doigt pendant le glissement est ignoré', async () => {
 test('temps : un geste repris par le système rend l\'instant de départ', async () => {
   await seulement(async () => {
     await poser(T);
-    for (let i = 1; i <= 10; i++) await bouger(plus(T, 10 * i, 0));
+    for (let i = 1; i <= 10; i++) { await bouger(plus(T, 10 * i, 0)); await attendre(30); }
+    assert.ok((await lire()).instant < 0);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
   });
 });
 test('temps : bornes, et demi-tour immédiat', async () => {
-  for (let i = 0; i < 6; i++) await glisser(plus(T, 150, 0), -300, 0);
+  for (let i = 0; i < 6; i++) await glisser(plus(T, -150, 0), 300, 0);
   assert.equal((await lire()).instant, -24);
-  await glisser(T, 60, 0);
+  await glisser(T, -60, 0);
   assert.ok((await lire()).instant > -24);
 });
 
 test('cran : vibration unique au passage et arrêt sur « maintenant »', async () => {
-  await glisser(T, 150, 0, 30);
+  await glisser(T, -150, 0, 30);
   const loin = (await lire()).instant;
   assert.ok(loin > 5);
-  await glisser(T, -150, 0, 30);
+  await glisser(T, 150, 0, 30);
   assert.equal((await lire()).instant, 0);
   assert.equal(await page.evaluate(() => vibrations), 1);
 });
 test('double tap : retour à « maintenant »', async () => {
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   await toucher(C); await toucher(C);
   await repos();
   const { instant, texte, ligne } = await lire();
@@ -347,43 +458,48 @@ const recharger = async () => {
   await page.reload();
   await page.waitForSelector('body.pret', { state: 'attached' });
 };
-// Chromium ne produit pas de clic pour un toucher qui suit de trop près un swipe.
 const ouvrirAjout = async () => {
-  // Tuiles et motifs posés : sans carte graphique, un dessin en cours ralentit le geste simulé au-delà de la durée d'un swipe.
-  await page.evaluate(() => new Promise((pose) => { radar.map.once('idle', pose).triggerRepaint(); }));
-  await glisser(C, 0, -160);
+  await attendre(700); // Chromium ne produit pas de clic pour un toucher qui suit de trop près un glissement
+  await page.locator('#ouvrir-reglages').tap();
+  await page.locator('#ouvrir-ajout').tap();
   await page.waitForSelector('#ajout[open]');
-  await attendre(700);
+};
+const allerALyon = async () => {
+  await cadrer({ zoom: 4.5 });
+  await toucher(await tete(2));
+  await repos();
 };
 const bouton = (nom) => page.getByRole('button', { name: nom, exact: true });
 const nomSousPin = (nom) => page.waitForFunction((n) => document.querySelector('#validation h2').textContent === n, nom);
 
-test('rechargement : cadrage et réglages conservés, retour à « maintenant »', async () => {
-  await regler('voirZone');
+test('rechargement : cadrage conservé, retour à « maintenant »', async () => {
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
   await poser(C); await attendre(1700); await lever();
-  await glisser(T, 120, 0);
+  await glisser(T, -120, 0);
   const avant = await lire();
   assert.ok(avant.instant > 0);
   await recharger();
   const apres = await lire();
   assert.equal(apres.cadrages, avant.cadrages);
   assert.deepEqual([apres.centre, apres.zoom, apres.instant], [[0, 46], 6, 0]);
-  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#reglages :checked')].map((c) => c.value)), ['on']);
-  assert.ok(await page.locator('#zone-temps.visible').count());
 });
 
-test('réglages d\'une version précédente : lus sans erreur, options retirées oubliées', async () => {
-  await page.evaluate(() => localStorage.setItem('radar-app', JSON.stringify({
-    lieux: radar.LIEUX, lieu: 1,
-    reglages: { rendu: 'aplats', tempsDirect: false, cran: false, zoneRemontee: true, doubleTapMaintenant: false, pointFixe: false, iconesApresTap: true, suppression: false, montrerGestes: true, voirZone: false },
-  })));
+test('données d\'une version précédente : lieux conservés, réglages retirés oubliés', async () => {
+  const lieux = [
+    { nom: 'Annecy', centre: [6.2, 45.8], zoom: 8.5, point: [6.125, 45.902] },
+    { nom: 'Brest', centre: [-4.4861, 48.3904], zoom: 7 },
+  ];
+  await page.evaluate((l) => localStorage.setItem('radar-app', JSON.stringify({
+    lieux: l, lieu: 0, reglages: { rendu: 'aplats', zoneRemontee: true, voirZone: true },
+  })), lieux);
   await recharger();
-  assert.equal((await lire()).lieu, 1);
-  await seulement(() => glisser(T, 120, 0), 'instant', 'texte', 'ligne');
-  await glisser(C, -140, 0);
+  const { lieu, centre, zoom, cadrages } = await lire();
+  assert.deepEqual([lieu, centre, zoom, JSON.parse(cadrages)], [0, [6.2, 45.8], 8.5, lieux]);
+  const { apres } = await seulement(async () => toucher(await tete(0)), 'centre'); // le pin est sur le point, pas sur le cadrage
+  assert.deepEqual(apres.centre, [6.125, 45.902]);
+  await toucher(C); await toucher(C);
   await repos();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('radar-app')).reglages), { voirZone: false });
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('radar-app'))), { lieux, lieu: 0 });
 });
 
 test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de liste et survit', async () => {
@@ -404,12 +520,7 @@ test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de
   assert.deepEqual([(await lire()).lieu, (await lire()).centre], [3, centre]); // dernier lieu consulté
   const lieux = JSON.parse((await lire()).cadrages);
   assert.deepEqual(lieux.map(({ nom }) => nom), ['Paris', 'Brest', 'Lyon', 'Villaz']);
-  await glisser(C, -140, 0); // après le dernier, le premier
-  await repos();
-  assert.equal((await lire()).lieu, 0);
-  await glisser(C, 140, 0);
-  await repos();
-  assert.deepEqual((await lire()).centre, centre);
+  assert.equal(await page.locator('.pin').count(), 4);
 });
 test('ajout : recherche par nom', async () => {
   await ouvrirAjout();
@@ -444,10 +555,9 @@ test('ajout : aucun résultat, service en panne, nom par coordonnées', async ()
 });
 for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touche Échap', () => page.keyboard.press('Escape')]]) {
   test(`ajout : annuler (${nom}) ramène au lieu de départ, cadrage et heure par défaut`, async () => {
-    await glisser(C, -140, 0);
-    await repos();
+    await allerALyon();
     const depart = await lire();
-    await glisser(T, 120, 0);
+    await glisser(T, -120, 0);
     await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
     await repos();
     await ouvrirAjout();
@@ -455,16 +565,16 @@ for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touch
     await annuler();
     await repos();
     assert.deepEqual(await lire(), depart);
-    await seulement(() => glisser(plus(C, 0, 60), 0, 160)); // la carte ne suit plus un doigt
+    await seulement(() => glisser(T, 0, 100), 'zoom'); // la carte ne suit plus un doigt
   });
 }
 test('supprimer un lieu', async () => {
-  await glisser(C, 140, 0); // Lyon, le dernier
-  await repos();
+  await allerALyon();
   await ouvrirAjout();
   await bouton('Supprimer Paris').tap();
   assert.equal((await lire()).lieu, 1);
   await bouton('Supprimer Lyon').tap();
+  assert.equal(await page.locator('.pin').count(), 1);
   assert.ok(await bouton('Supprimer Brest').isDisabled());
   await bouton('Annuler').tap();
   await repos();

@@ -10,7 +10,7 @@ Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher
 - [voulu] Uniquement la carte du lieu courant, avec pluie et nuages.
 - [voulu] À « maintenant » : aucune heure affichée.
 - [voulu] Hors de « maintenant » : heure seule si même jour, date et heure sinon.
-- [voulu] La ligne du temps, en bas, porte un repère à « maintenant » : on voit si l'on est avant ou après, et à quelle distance.
+- [voulu] La ligne du temps, en bas, est un simple affichage ; elle porte un repère à « maintenant » : on voit si l'on est avant ou après, et à quelle distance.
 - [proposé] Cette ligne n'apparaît que pendant le glissement ou hors de « maintenant ».
 - [voulu] L'app rouvre sur le dernier lieu consulté.
 - [voulu] Numéro de version affiché en permanence, en filigrane discret. Il ne gêne aucun geste.
@@ -24,7 +24,12 @@ Style :
 | | Pas de pluie | Pluie faible, modérée, forte |
 |---|---|---|
 | Ciel clair | carte nue | aplat bleu à violet, une à trois gouttes |
-| Nuages | aplat gris, nuages | aplat plus dense, nuages avec un à trois traits de pluie |
+| Partiellement couvert | gris léger, un nuage | aplat plus dense, nuages avec un à trois traits de pluie |
+| Couvert | gris plus dense, deux nuages superposés | comme au-dessus : sous la pluie, un seul gris |
+
+- [voulu] Seuils de pluie : faible dès 0,2 mm/h, modérée dès 2,5, forte dès 10 (guide de l'Organisation météorologique mondiale).
+- [voulu] Deux gris pour les nuages : léger dès 30 % de ciel couvert, plus dense dès 62,5 % (5 huitièmes). À confirmer à l'essai.
+- Entre les deux gris, le changement de ton suffit : seul le bord extérieur des nuages a un trait. Une bande étroite de gris léger autour d'un ciel couvert reste sans motif.
 
 - [voulu] Peu de motifs identiques : ils sont bien espacés dans une grande zone, et chaque zone en a au moins un, même une petite poche, en réduit si la place manque.
 - Un motif ne touche pas les bords à l'arrêt et évite les noms de villes. Une poche de quelques pixels, où il serait illisible, reste sans motif.
@@ -34,17 +39,32 @@ Style :
 
 | Geste | Zone | Effet | Statut |
 |---|---|---|---|
-| Glisser, sans toucher d'abord | bas, au centre | se déplacer dans le temps, au pas le plus fin disponible ; cran et vibration à « maintenant » | voulu |
+| Glisser à l'horizontale | centre | déplacer la frise du temps, vers la gauche pour aller vers le futur, au pas le plus fin disponible ; cran et vibration à « maintenant » | voulu |
+| Glisser à la verticale | centre | zoomer sur le point central | voulu |
 | Deux doigts | carte | déplacer et zoomer | voulu |
 | Tap | centre | afficher nom du lieu, date et heure visualisées | voulu |
 | Double tap | centre | revenir au cadrage sauvegardé du lieu et à « maintenant » | voulu |
-| Swipe horizontal | centre | lieu précédent / suivant, en boucle : après le dernier vient le premier | voulu |
+| Swipe horizontal | centre | lieu suivant (vers la gauche) ou précédent, en boucle : après le dernier vient le premier | voulu |
 | Swipe vers le haut | centre | ouvrir l'ajout de lieu | voulu |
+| Tap | pin d'un autre lieu | passer à ce lieu | voulu |
+| Tap | pin du lieu courant | le replacer au centre, au zoom actuel | voulu |
 | Appui long | centre | sauvegarder position et zoom, sans déplacer le point du lieu | voulu |
+
+- [voulu] Chaque lieu sauvegardé a un pin, à sa position réelle. Pour atteindre un lieu hors de l'écran : swipe, dézoom ou déplacement de la carte.
+- [voulu] Un swipe se distingue d'un glissement par sa vitesse.
+- [proposé] C'est un swipe si le geste dure moins de 0,5 s et que le doigt se lève en pleine vitesse. Vers le bas il n'y a pas de swipe : on zoome.
+- [proposé] Vers le bas on agrandit, comme le zoom à un doigt de Google Maps.
+- [proposé] L'axe se choisit au début du glissement et ne change plus : une diagonale ne fait jamais les deux.
+- [proposé] Des pins superposés : le plus proche du doigt s'ouvre, puis chaque toucher passe au suivant.
+- [proposé] Toucher le pin du lieu courant déjà au centre affiche les infos, comme un tap ordinaire.
+- Provisoire : « Ajouter un lieu » est aussi dans le panneau de réglages du prototype.
 
 Plus tard, à revoir :
 
-- Hauteur de la zone temps, par rapport au geste système Android. Noé a des idées pour le défilement du temps.
+- Pins des lieux hors de l'écran accrochés au bord, du côté où ils se trouvent.
+- Ajout de lieu par un petit « + », affiché avec le nom du lieu après un tap.
+- Textes et éléments d'interface mieux intégrés : icônes simples, allumées ou éteintes, pour les nuages et la pluie ; texte élégant, sans boîte.
+- Cercle de défilement du temps en filigrane, affiché quand on se déplace dans le temps, avec une granularité lisible, par la taille des blocs par exemple.
 - Gestes montrés une seule fois, au premier lancement.
 
 Écarté : pluie et nuages visibles seulement après un tap.
