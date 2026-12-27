@@ -5,9 +5,14 @@
 ```sh
 npm start   # http://localhost:8000
 npm test
+npm run test:gestes   # demande Playwright et son Chromium
 ```
 
 - `instants.js` : pas de temps du §5 et affichage de l'heure du §1.
 - `meteo.js` : pluie et nuages fictifs en tout point et à tout instant.
 - `rendus.js` : icônes et aplats, dessinés à partir des mêmes données et des mêmes seuils.
-- `main.js` : carte, lieux et commandes provisoires.
+- `gestes.js` : reconnaissance des gestes du §2 ; un contact ne produit qu'un geste.
+- `main.js` : carte, lieux, effet des gestes et réglages du prototype.
+- `gestes.e2e.js` : gestes tactiles simulés dans Chromium.
+
+Le bouton en haut à droite ouvre les réglages : le rendu et les points [proposé] du §2, tous désactivés au départ.

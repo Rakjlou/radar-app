@@ -30,9 +30,11 @@ const FUSEAU = { timeZone: 'Europe/Paris' };
 const jour = new Intl.DateTimeFormat('fr-FR', { ...FUSEAU, weekday: 'short', day: 'numeric', month: 'short' });
 const heure = new Intl.DateTimeFormat('fr-FR', { ...FUSEAU, hour: '2-digit', minute: '2-digit' });
 
+export const dateEtHeure = (t) => `${jour.format(t)} ${heure.format(t)}`;
+
 // SPEC.md §1 : rien à « maintenant », l'heure seule le même jour, la date et l'heure sinon.
 export function libelle(t, t0) {
   if (t === t0) return '';
   if (jour.format(t) === jour.format(t0)) return heure.format(t);
-  return `${jour.format(t)} ${heure.format(t)}`;
+  return dateEtHeure(t);
 }

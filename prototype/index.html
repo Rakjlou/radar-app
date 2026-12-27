@@ -10,19 +10,54 @@
 </head>
 <body>
   <div id="map"></div>
-  <output id="heure" for="temps"></output>
+  <output id="heure"><b></b><span></span></output>
+  <div id="zone-temps"></div>
 
-  <!-- Commandes provisoires : les gestes de la spec (§2) les remplaceront. -->
-  <form id="commandes">
-    <input id="temps" type="range" aria-label="Instant affiché">
-    <div class="ligne">
-      <fieldset id="lieux" aria-label="Lieu"></fieldset>
-      <fieldset id="rendus" aria-label="Rendu">
+  <button id="ouvrir-reglages" type="button" aria-label="Réglages du prototype">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+  </button>
+
+  <!-- Propre au prototype : les points [proposé] de la spec (§2), à essayer un par un. -->
+  <dialog id="reglages" closedby="any" aria-labelledby="titre-reglages">
+    <form method="dialog">
+      <header><h2 id="titre-reglages">Réglages du prototype</h2><button>Fermer</button></header>
+      <fieldset id="rendus" aria-label="Pluie et nuages">
         <label><input type="radio" name="rendu" value="icones" checked><span>Icônes</span></label>
         <label><input type="radio" name="rendu" value="aplats"><span>Aplats</span></label>
       </fieldset>
-    </div>
-  </form>
+      <label class="option"><input type="checkbox" name="tempsDirect">Glisser en bas sans toucher d'abord</label>
+      <label class="option"><input type="checkbox" name="cran">Cran et vibration à « maintenant »</label>
+      <label class="option"><input type="checkbox" name="zoneRemontee">Zone temps remontée</label>
+      <label class="option"><input type="checkbox" name="doubleTapMaintenant">Double tap : revenir aussi à « maintenant »</label>
+      <label class="option"><input type="checkbox" name="pointFixe">Appui long : ne pas déplacer le point du lieu</label>
+      <label class="option"><input type="checkbox" name="iconesApresTap">Icônes visibles seulement après un tap</label>
+      <label class="option"><input type="checkbox" name="montrerGestes">Montrer les gestes au premier lancement</label>
+      <label class="option aide"><input type="checkbox" name="voirZone">Voir la zone temps (aide à l'essai)</label>
+    </form>
+  </dialog>
+
+  <dialog id="gestes" closedby="any" aria-labelledby="titre-gestes">
+    <form method="dialog">
+      <header><h2 id="titre-gestes">Les gestes</h2><button>Compris</button></header>
+      <dl>
+        <dt>En bas, toucher puis glisser</dt><dd>changer l'heure</dd>
+        <dt>Deux doigts</dt><dd>déplacer et zoomer</dd>
+        <dt>Toucher</dt><dd>lieu, date et heure</dd>
+        <dt>Toucher deux fois</dt><dd>revenir au cadrage</dd>
+        <dt>Glisser de côté</dt><dd>changer de lieu</dd>
+        <dt>Glisser vers le haut</dt><dd>ajouter un lieu</dd>
+        <dt>Appui long</dt><dd>enregistrer le cadrage</dd>
+      </dl>
+    </form>
+  </dialog>
+
+  <!-- Provisoire : le formulaire du §4 le remplacera. -->
+  <dialog id="ajout" closedby="any" aria-labelledby="titre-ajout">
+    <form method="dialog">
+      <header><h2 id="titre-ajout">Ajouter un lieu</h2><button>Annuler</button></header>
+      <p>Le formulaire viendra ici.</p>
+    </form>
+  </dialog>
 
   <script type="module" src="main.js"></script>
 </body>
