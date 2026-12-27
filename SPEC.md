@@ -10,6 +10,7 @@ Statuts : **[voulu]** demandé par Noé · **[proposé]** suggestion à trancher
 - [voulu] Uniquement la carte du lieu courant, avec pluie et nuages.
 - [voulu] À « maintenant » : aucune heure affichée.
 - [voulu] Hors de « maintenant » : heure seule si même jour, date et heure sinon.
+- [voulu] L'app rouvre sur le dernier lieu consulté.
 - [voulu] Numéro de version affiché en permanence, en filigrane discret. Il ne gêne aucun geste.
 
 Style :
@@ -27,7 +28,7 @@ Style :
 | Deux doigts | carte | déplacer et zoomer | voulu |
 | Tap | centre | afficher nom du lieu, date et heure visualisées | voulu |
 | Double tap | centre | revenir au cadrage sauvegardé du lieu | voulu |
-| Swipe horizontal | centre | lieu précédent / suivant | voulu |
+| Swipe horizontal | centre | lieu précédent / suivant, en boucle : après le dernier vient le premier | voulu |
 | Swipe vers le haut | centre | ouvrir l'ajout de lieu | voulu |
 | Appui long | centre | sauvegarder position et zoom | voulu |
 
@@ -45,7 +46,7 @@ Contrainte : le tap simple attend l'expiration du délai de double tap.
 
 ## 3. Sauvegarde du cadrage [voulu]
 
-1. L'appui long démarre un minuteur ; une lueur monte sur les bords de l'écran.
+1. L'appui long, reconnu après 0,5 s, démarre un minuteur de 1 s ; une lueur monte sur les bords de l'écran.
 2. À la fin du minuteur, la lueur est à son maximum et le cadrage est sauvegardé.
 3. Courte pause, puis deux scintillements brefs confirment la sauvegarde.
 

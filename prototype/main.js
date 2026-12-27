@@ -6,7 +6,7 @@ import { creerAplats, creerIcones } from './rendus.js';
 
 document.querySelector('#version').textContent = `v${VERSION}`;
 
-// Lieux, cadrages et réglages du prototype, conservés d'une visite à l'autre.
+// Lieux, cadrages, dernier lieu consulté et réglages du prototype, conservés d'une visite à l'autre.
 const CLE = 'radar-app';
 const memoire = JSON.parse(localStorage.getItem(CLE)) ?? {};
 
@@ -51,20 +51,22 @@ if (memoire.reglages) {
 
 const garder = () => localStorage.setItem(CLE, JSON.stringify({
   lieux: LIEUX,
+  lieu: etat.lieu,
   reglages: { rendu: options.rendu.value, ...Object.fromEntries(cases.map((c) => [c.name, c.checked])) },
 }));
 
 const t0 = maintenant();
 const instants = listeInstants(t0);
 const iMaintenant = instants.indexOf(t0);
-const etat = { lieu: 0, instant: iMaintenant };
+const etat = { lieu: memoire.lieu ?? 0, instant: iMaintenant };
+const depart = LIEUX[etat.lieu];
 
 // Les gestes à un doigt sont les nôtres (gestes.js) ; MapLibre garde le déplacement et le zoom à deux doigts.
 const map = new maplibregl.Map({
   container: 'map',
   style: await styleEpure(),
-  center: LIEUX[0].centre,
-  zoom: LIEUX[0].zoom,
+  center: depart.centre,
+  zoom: depart.zoom,
   minZoom: 4,
   maxZoom: 12,
   dragPan: false,
@@ -80,7 +82,7 @@ map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left')
 
 const point = document.createElement('div');
 point.id = 'point';
-const marqueur = new maplibregl.Marker({ element: point }).setLngLat(LIEUX[0].centre).addTo(map);
+const marqueur = new maplibregl.Marker({ element: point }).setLngLat(depart.point ?? depart.centre).addTo(map);
 
 // Pour la console et les tests.
 globalThis.radar = { map, etat, instants, iMaintenant, LIEUX };
@@ -117,6 +119,7 @@ map.on('load', () => {
 
   const allerAuLieu = (i) => {
     etat.lieu = i;
+    garder();
     const { point: ici, centre, zoom } = LIEUX[i];
     marqueur.setLngLat(ici ?? centre);
     map.easeTo({ center: centre, zoom, duration: 400 });
@@ -160,7 +163,6 @@ map.on('load', () => {
     surAnnulation: () => ouvrirLieu(etat.lieu),
     surAjout(lieu, nom) {
       LIEUX.push(lieu);
-      garder();
       ouvrirLieu(LIEUX.length - 1);
       nom.then((texte) => {
         lieu.nom = texte;

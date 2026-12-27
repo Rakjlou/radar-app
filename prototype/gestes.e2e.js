@@ -150,6 +150,25 @@ test('swipes horizontaux : lieu suivant puis précédent', async () => {
   assert.equal((await lire()).lieu, 0);
 });
 
+for (const [sens, dx, suite] of [['suivant', -140, [1, 2, 3, 0, 1]], ['précédent', 140, [3, 2, 1, 0, 3]]]) {
+  test(`liste circulaire : swipes enchaînés pendant l'animation (${sens})`, async () => {
+    await page.evaluate(() => radar.LIEUX.push({ nom: 'Annecy', centre: [6.125, 45.902], zoom: 7 }));
+    const vus = [];
+    let enMouvement = 0;
+    for (const _ of suite) {
+      await glisser(C, dx, 0, 3);
+      const { lieu, bouge } = await page.evaluate(() => ({ lieu: radar.etat.lieu, bouge: radar.map.isMoving() }));
+      vus.push(lieu);
+      enMouvement += bouge;
+    }
+    assert.deepEqual(vus, suite);
+    assert.ok(enMouvement >= suite.length - 1, `${enMouvement} swipes pendant l'animation`);
+    await repos();
+    const { centre, cadrages } = await lire();
+    assert.deepEqual(centre, JSON.parse(cadrages)[suite.at(-1)].centre.map((v) => +v.toFixed(3)));
+  });
+}
+
 test('swipe vers le haut : ajout de lieu', () => seulement(() => glisser(C, 10, -160), 'ajout'));
 test('swipe vers le bas, en diagonale ou trop court : rien', () => seulement(async () => {
   await glisser(C, 0, 160);
@@ -380,8 +399,12 @@ test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de
   const apres = await lire();
   assert.deepEqual([apres.lieu, apres.centre, apres.ajout, apres.instant], [3, centre, false, 0]);
   await recharger();
+  assert.deepEqual([(await lire()).lieu, (await lire()).centre], [3, centre]); // dernier lieu consulté
   const lieux = JSON.parse((await lire()).cadrages);
   assert.deepEqual(lieux.map(({ nom }) => nom), ['Paris', 'Brest', 'Lyon', 'Villaz']);
+  await glisser(C, -140, 0); // après le dernier, le premier
+  await repos();
+  assert.equal((await lire()).lieu, 0);
   await glisser(C, 140, 0);
   await repos();
   assert.deepEqual((await lire()).centre, centre);

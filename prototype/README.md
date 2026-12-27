@@ -21,4 +21,4 @@ Le filigrane affiche `VERSION`, définie dans `index.html` : `0.<numéro de la P
 
 Le bouton en haut à droite ouvre les réglages : le rendu et les points [proposé] du §2, tous désactivés au départ.
 
-Lieux, cadrages et réglages sont conservés dans le `localStorage` du navigateur ; effacer les données du site les remet à zéro.
+Lieux, cadrages, dernier lieu consulté et réglages sont conservés dans le `localStorage` du navigateur ; effacer les données du site les remet à zéro.
