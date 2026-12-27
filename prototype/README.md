@@ -13,8 +13,12 @@ npm run test:gestes   # demande Playwright et son Chromium
 - `rendus.js` : icônes et aplats, dessinés à partir des mêmes données et des mêmes seuils.
 - `gestes.js` : reconnaissance des gestes du §2 ; un contact ne produit qu'un geste.
 - `main.js` : carte, lieux, effet des gestes et réglages du prototype.
+- `ajout.js` : ajout d'un lieu (§4), avec le pin central.
+- `recherche.js` : communes par nom ou sous le pin, avec le [géocodage de l'IGN](https://data.geopf.fr/geocodage/openapi.yaml), sans clé.
 - `gestes.e2e.js` : gestes tactiles simulés dans Chromium.
 
 Le filigrane affiche `VERSION`, définie dans `main.js` : `0.<numéro de la PR>`, à changer à chaque PR.
 
 Le bouton en haut à droite ouvre les réglages : le rendu et les points [proposé] du §2, tous désactivés au départ.
+
+Lieux, cadrages et réglages sont conservés dans le `localStorage` du navigateur ; effacer les données du site les remet à zéro.

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { after, before, beforeEach, test } from 'node:test';
+import { after, afterEach, before, beforeEach, test } from 'node:test';
 import { setTimeout as attendre } from 'node:timers/promises';
 
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -12,19 +12,33 @@ const T = { x: 200, y: 800 }; // dans la zone temps
 
 let serveur, navigateur, page, cdp;
 
+// Réponses de l'IGN, relevées le 2026-12-27 et réduites aux champs lus.
+let geocodageEnPanne;
+const ANNECY = { geometry: { coordinates: [6.125296, 45.901584] }, properties: { name: 'Annecy', context: '74, Haute-Savoie, Auvergne-Rhône-Alpes' } };
+const VILLAZ = { properties: { toponym: 'Villaz' } };
+function geocodage(route) {
+  if (geocodageEnPanne) return route.abort();
+  const { pathname, searchParams: q } = new URL(route.request().url());
+  const features = pathname.endsWith('/search') ? (q.get('q') === 'annecy' ? [ANNECY] : []) : (q.get('lon') > 0 ? [VILLAZ] : []);
+  return route.fulfill({ json: { type: 'FeatureCollection', features }, headers: { 'access-control-allow-origin': '*' } });
+}
+
 before(async () => {
   serveur = spawn('python3', ['-m', 'http.server', PORT], { cwd: import.meta.dirname, stdio: 'ignore' });
   await attendre(500);
   navigateur = await chromium.launch();
   const contexte = await navigateur.newContext({ ...devices['Pixel 7'], viewport: { width: 412, height: 839 }, deviceScaleFactor: 1 });
   page = await contexte.newPage();
+  await page.route('https://data.geopf.fr/**', geocodage);
   cdp = await contexte.newCDPSession(page);
 });
 after(async () => {
   await navigateur?.close();
   serveur.kill();
 });
+afterEach(() => page.evaluate(() => localStorage.clear()));
 beforeEach(async () => {
+  geocodageEnPanne = false;
   await page.goto(`http://localhost:${PORT}/`);
   await page.waitForSelector('body.pret', { state: 'attached' });
   await page.evaluate(() => {
@@ -137,7 +151,7 @@ test('glisser lent : rien', () => seulement(async () => {
 
 test('appui long : sauvegarde du cadrage, retrouvé au double tap', async () => {
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
-  const { apres } = await seulement(async () => { await poser(C); await attendre(700); await lever(); }, 'cadrages', 'texte');
+  const { apres } = await seulement(async () => { await poser(C); await attendre(1700); await lever(); }, 'cadrages');
   assert.deepEqual(JSON.parse(apres.cadrages)[0].point, [0, 46]);
   await page.evaluate(() => radar.map.jumpTo({ center: [5, 44], zoom: 8 }));
   await toucher(C); await toucher(C);
@@ -146,10 +160,10 @@ test('appui long : sauvegarde du cadrage, retrouvé au double tap', async () => 
 });
 test('appui long puis glisser : une seule sauvegarde, pas de swipe', () => seulement(async () => {
   await poser(C);
-  await attendre(700);
+  await attendre(1700);
   await bouger(plus(C, -150, 0));
   await lever();
-}, 'cadrages', 'texte'));
+}, 'cadrages'));
 test('doigt qui bouge avant la fin : pas de sauvegarde', () => seulement(async () => {
   await poser(C);
   await bouger(plus(C, 20, 0));
@@ -248,7 +262,7 @@ test('option : double tap vers « maintenant »', async () => {
 test('option : appui long sans déplacer le point', async () => {
   await regler('pointFixe');
   await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
-  await poser(C); await attendre(700); await lever();
+  await poser(C); await attendre(1700); await lever();
   const [{ centre, point }] = JSON.parse((await lire()).cadrages);
   assert.deepEqual([centre, point], [[0, 46], [2.3522, 48.8566]]);
 });
@@ -266,4 +280,156 @@ test('option : zone remontée', async () => {
   await regler('zoneRemontee');
   await seulement(() => toucher(bas), 'texte');
   await seulement(() => toucher(plus(bas, 0, -60)), 'arme');
+});
+
+const lueur = () => page.evaluate(() => {
+  const l = document.querySelector('#lueur');
+  return { etat: l.className, opacite: +getComputedStyle(l).opacity };
+});
+test('lueur : monte, confirme par deux scintillements, puis s\'éteint', async () => {
+  await poser(C);
+  await attendre(400);
+  assert.equal((await lueur()).opacite, 0);
+  await attendre(600);
+  const pendant = await lueur();
+  assert.equal(pendant.etat, 'monte');
+  assert.ok(pendant.opacite > 0 && pendant.opacite < 1, `${pendant.opacite}`);
+  await page.waitForSelector('#lueur.confirme', { state: 'attached' });
+  const creux = await page.evaluate(async () => {
+    const l = document.querySelector('#lueur');
+    const [animation] = l.getAnimations();
+    const opacites = [];
+    animation.pause();
+    for (let t = 0; t < 1300; t += 10) { animation.currentTime = t; opacites.push(+getComputedStyle(l).opacity); }
+    animation.play();
+    return opacites.filter((o, i) => i && o < opacites[i - 1] && o < opacites[i + 1]).length;
+  });
+  assert.equal(creux, 2);
+  await lever();
+  await attendre(1500);
+  assert.equal((await lueur()).opacite, 0);
+});
+test('lueur : relâcher avant la fin annule', async () => {
+  await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
+  await seulement(async () => { await poser(C); await attendre(1100); await lever(); await attendre(700); });
+  assert.deepEqual(await lueur(), { etat: '', opacite: 0 });
+});
+test('lueur : un second doigt annule, sans déplacer la carte', () => seulement(async () => {
+  const b = plus(C, 80, 0);
+  await poser(C);
+  await attendre(900);
+  await poser(C, b);
+  for (let i = 1; i <= 10; i++) await bouger(plus(C, -9 * i, 0), plus(b, -9 * i, 0));
+  await attendre(1000);
+  await lever();
+}));
+
+const recharger = async () => {
+  await page.reload();
+  await page.waitForSelector('body.pret', { state: 'attached' });
+};
+const ouvrirAjout = async () => { await glisser(C, 0, -160); await page.waitForSelector('#ajout[open]'); };
+const bouton = (nom) => page.getByRole('button', { name: nom, exact: true });
+const nomSousPin = (nom) => page.waitForFunction((n) => document.querySelector('#validation h2').textContent === n, nom);
+
+test('rechargement : cadrage et réglages conservés, retour à « maintenant »', async () => {
+  await regler('tempsDirect', 'zoneRemontee');
+  await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
+  await poser(C); await attendre(1700); await lever();
+  await glisser(plus(T, 0, -40), 100, 0);
+  const avant = await lire();
+  assert.ok(avant.instant > 0);
+  await recharger();
+  const apres = await lire();
+  assert.equal(apres.cadrages, avant.cadrages);
+  assert.deepEqual([apres.centre, apres.zoom, apres.instant], [[0, 46], 6, 0]);
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#reglages :checked')].map((c) => c.name)), ['rendu', 'tempsDirect', 'zoneRemontee']);
+  assert.ok(await page.locator('#zone-temps.remontee').count());
+});
+
+test('ajout : la carte bouge à un doigt sous le pin, le lieu s\'ouvre en fin de liste et survit', async () => {
+  await ouvrirAjout();
+  const depart = (await lire()).centre;
+  await glisser(C, -150, 0);
+  await repos();
+  const { centre } = await lire();
+  assert.ok(centre[0] > depart[0]);
+  const pin = await page.locator('#pin').boundingBox();
+  assert.ok(Math.abs(pin.x + pin.width / 2 - 206) < 1 && Math.abs(pin.y + 41 - 839 / 2) < 1, JSON.stringify(pin));
+  await nomSousPin('Villaz');
+  await bouton('Ajouter').tap();
+  await repos();
+  const apres = await lire();
+  assert.deepEqual([apres.lieu, apres.centre, apres.ajout, apres.instant], [3, centre, false, 0]);
+  await recharger();
+  const lieux = JSON.parse((await lire()).cadrages);
+  assert.deepEqual(lieux.map(({ nom }) => nom), ['Paris', 'Brest', 'Lyon', 'Villaz']);
+  await glisser(C, 140, 0);
+  await repos();
+  assert.deepEqual((await lire()).centre, centre);
+});
+test('ajout : recherche par nom', async () => {
+  await ouvrirAjout();
+  await page.locator('#recherche input').tap();
+  await page.keyboard.type('annecy');
+  await page.locator('#recherche li button').tap();
+  await nomSousPin('Annecy');
+  assert.equal(await page.locator('#recherche li').count(), 0);
+  await bouton('Ajouter').tap();
+  await repos();
+  const { centre, lieu, cadrages } = await lire();
+  assert.deepEqual([centre, lieu, JSON.parse(cadrages)[3].nom], [[6.125, 45.902], 3, 'Annecy']);
+});
+test('ajout : « Entrée » choisit le premier résultat sans fermer le panneau', async () => {
+  await ouvrirAjout();
+  await page.locator('#recherche input').tap();
+  await page.keyboard.type('annecy');
+  await page.waitForSelector('#recherche li');
+  await page.keyboard.press('Enter');
+  await nomSousPin('Annecy');
+  assert.equal((await lire()).ajout, true);
+});
+test('ajout : aucun résultat, service en panne, nom par coordonnées', async () => {
+  await ouvrirAjout();
+  await page.locator('#recherche input').fill('zzzz');
+  await page.getByText('Aucune commune trouvée').waitFor();
+  geocodageEnPanne = true;
+  await page.locator('#recherche input').fill('annecy');
+  await page.getByText('Recherche indisponible').waitFor();
+  await page.evaluate(() => radar.map.jumpTo({ center: [-5, 47] }));
+  await nomSousPin('47,00° N, 5,00° O');
+});
+for (const [nom, annuler] of [['bouton', () => bouton('Annuler').tap()], ['touche Échap', () => page.keyboard.press('Escape')]]) {
+  test(`ajout : annuler (${nom}) ramène au lieu de départ, cadrage et heure par défaut`, async () => {
+    await glisser(C, -140, 0);
+    await repos();
+    const depart = await lire();
+    await toucher(T);
+    await glisser(T, 100, 0);
+    await page.evaluate(() => radar.map.jumpTo({ center: [0, 46], zoom: 6 }));
+    await ouvrirAjout();
+    await glisser(C, -150, 0);
+    await annuler();
+    await repos();
+    assert.deepEqual(await lire(), depart);
+    await seulement(() => glisser(plus(C, 0, 60), 0, 160)); // la carte ne suit plus un doigt
+  });
+}
+test('option : supprimer un lieu', async () => {
+  await ouvrirAjout();
+  assert.equal(await page.locator('#lieux').isVisible(), false);
+  await bouton('Annuler').tap();
+  await regler('suppression');
+  await glisser(C, 140, 0); // Lyon, le dernier
+  await repos();
+  await ouvrirAjout();
+  await bouton('Supprimer Paris').tap();
+  assert.equal((await lire()).lieu, 1);
+  await bouton('Supprimer Lyon').tap();
+  assert.ok(await bouton('Supprimer Brest').isDisabled());
+  await bouton('Annuler').tap();
+  await repos();
+  assert.deepEqual([(await lire()).lieu, (await lire()).centre], [0, [-4.486, 48.39]]);
+  await recharger();
+  assert.deepEqual(JSON.parse((await lire()).cadrages).map(({ nom }) => nom), ['Brest']);
 });

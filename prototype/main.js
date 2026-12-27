@@ -1,13 +1,18 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
+import { preparerAjout } from './ajout.js';
 import { ecouterGestes } from './gestes.js';
 import { dateEtHeure, libelle, listeInstants, maintenant } from './instants.js';
 import { creerAplats, creerIcones } from './rendus.js';
 
 // Affichée en filigrane : 0.<numéro de la PR>, à changer à chaque PR.
-const VERSION = '0.2';
+const VERSION = '0.4';
 document.querySelector('#version').textContent = `v${VERSION}`;
 
-const LIEUX = [
+// Lieux, cadrages et réglages du prototype, conservés d'une visite à l'autre.
+const CLE = 'radar-app';
+const memoire = JSON.parse(localStorage.getItem(CLE)) ?? {};
+
+const LIEUX = memoire.lieux ?? [
   { nom: 'Paris', centre: [2.3522, 48.8566], zoom: 7 },
   { nom: 'Brest', centre: [-4.4861, 48.3904], zoom: 7 },
   { nom: 'Lyon', centre: [4.8357, 45.764], zoom: 7 },
@@ -31,11 +36,25 @@ async function styleEpure() {
 const PX_PAR_INSTANT = 8;
 const PX_CRAN = 24; // course à vide de part et d'autre de « maintenant »
 const DUREE_INFO = 4000; // ms
+const DUREE_LUEUR = 1000; // ms, une fois l'appui long reconnu
 
 const zoneTemps = document.querySelector('#zone-temps');
+const lueur = document.querySelector('#lueur');
+lueur.style.setProperty('--duree', `${DUREE_LUEUR}ms`);
 const [titre, detail] = document.querySelector('#heure').children;
 const dialogues = Object.fromEntries(['reglages', 'gestes', 'ajout'].map((id) => [id, document.getElementById(id)]));
-const options = dialogues.reglages.querySelector('form').elements;
+const formReglages = dialogues.reglages.querySelector('form');
+const options = formReglages.elements;
+const cases = [...formReglages.querySelectorAll('[type=checkbox]')];
+if (memoire.reglages) {
+  options.rendu.value = memoire.reglages.rendu;
+  for (const c of cases) c.checked = memoire.reglages[c.name];
+}
+
+const garder = () => localStorage.setItem(CLE, JSON.stringify({
+  lieux: LIEUX,
+  reglages: { rendu: options.rendu.value, ...Object.fromEntries(cases.map((c) => [c.name, c.checked])) },
+}));
 
 const t0 = maintenant();
 const instants = listeInstants(t0);
@@ -59,7 +78,7 @@ const map = new maplibregl.Map({
   attributionControl: false,
 });
 map.touchZoomRotate.disableRotation();
-map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
+map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: 'Communes : IGN' }), 'top-left');
 
 const point = document.createElement('div');
 point.id = 'point';
@@ -123,7 +142,61 @@ map.on('load', () => {
 
   const armerTemps = (arme) => zoneTemps.classList.toggle('arme', arme);
 
+  const sauverCadrage = () => {
+    const lieu = LIEUX[etat.lieu];
+    const ancienPoint = lieu.point ?? lieu.centre;
+    lieu.centre = map.getCenter().toArray();
+    lieu.zoom = map.getZoom();
+    lieu.point = options.pointFixe.checked ? ancienPoint : lieu.centre;
+    marqueur.setLngLat(lieu.point);
+    garder();
+  };
+
+  // État par défaut d'un lieu : son cadrage, à « maintenant ».
+  const ouvrirLieu = (i) => {
+    allerAInstant(iMaintenant);
+    allerAuLieu(i);
+  };
+
+  const ouvrirAjout = preparerAjout(map, dialogues.ajout, {
+    surAnnulation: () => ouvrirLieu(etat.lieu),
+    surAjout(lieu, nom) {
+      LIEUX.push(lieu);
+      garder();
+      ouvrirLieu(LIEUX.length - 1);
+      nom.then((texte) => {
+        lieu.nom = texte;
+        garder();
+      });
+    },
+  });
+
+  // Point [proposé] : supprimer un lieu depuis le panneau d'ajout.
+  const listeLieux = dialogues.ajout.querySelector('#lieux');
+  const dessinerLieux = () => {
+    listeLieux.hidden = !options.suppression.checked;
+    listeLieux.replaceChildren(...LIEUX.map((lieu, i) => {
+      const bouton = document.createElement('button');
+      bouton.type = 'button';
+      bouton.textContent = 'Supprimer';
+      bouton.setAttribute('aria-label', `Supprimer ${lieu.nom}`);
+      bouton.disabled = LIEUX.length === 1;
+      bouton.addEventListener('click', () => {
+        LIEUX.splice(i, 1);
+        // Le lieu de départ garde sa place ; s'il disparaît, son voisin le remplace.
+        if (i < etat.lieu || etat.lieu === LIEUX.length) etat.lieu--;
+        garder();
+        dessinerLieux();
+      });
+      const element = document.createElement('li');
+      element.append(lieu.nom, bouton);
+      return element;
+    }));
+  };
+
+  let minuteurLueur;
   ecouterGestes(map.getCanvasContainer(), zoneTemps, {
+    actif: () => !dialogues.ajout.open,
     tap() {
       armerTemps(false);
       montrerInfo(info ? undefined : LIEUX[etat.lieu].nom);
@@ -133,21 +206,25 @@ map.on('load', () => {
       if (options.doubleTapMaintenant.checked) allerAInstant(iMaintenant);
       allerAuLieu(etat.lieu);
     },
-    // Provisoire : la lueur et le minuteur du §3 viendront ici.
-    appuiLong() {
+    // SPEC.md §3. Relâcher après la sauvegarde laisse finir les scintillements.
+    appuiLong(tenu) {
       armerTemps(false);
-      const lieu = LIEUX[etat.lieu];
-      const ancienPoint = lieu.point ?? lieu.centre;
-      lieu.centre = map.getCenter().toArray();
-      lieu.zoom = map.getZoom();
-      lieu.point = options.pointFixe.checked ? ancienPoint : lieu.centre;
-      marqueur.setLngLat(lieu.point);
-      montrerInfo(`${lieu.nom} : cadrage enregistré`);
+      clearTimeout(minuteurLueur);
+      lueur.classList.toggle('monte', tenu);
+      if (!tenu) return;
+      lueur.classList.remove('confirme');
+      minuteurLueur = setTimeout(() => {
+        sauverCadrage();
+        lueur.className = 'confirme';
+      }, DUREE_LUEUR);
     },
     swipe(direction) {
       armerTemps(false);
-      if (direction === 'haut') return dialogues.ajout.showModal();
       montrerInfo();
+      if (direction === 'haut') {
+        dessinerLieux();
+        return ouvrirAjout();
+      }
       allerAuLieu((etat.lieu + (direction === 'gauche' ? 1 : LIEUX.length - 1)) % LIEUX.length);
     },
     deuxDoigts(actif) {
@@ -170,9 +247,13 @@ map.on('load', () => {
   });
 
   document.querySelector('#ouvrir-reglages').addEventListener('click', () => dialogues.reglages.showModal());
-  dialogues.reglages.addEventListener('change', ({ target }) => {
+  const appliquerZone = () => {
     zoneTemps.classList.toggle('remontee', options.zoneRemontee.checked);
     zoneTemps.classList.toggle('visible', options.voirZone.checked);
+  };
+  dialogues.reglages.addEventListener('change', ({ target }) => {
+    garder();
+    appliquerZone();
     if (target.name === 'montrerGestes' && target.checked) {
       dialogues.reglages.close();
       dialogues.gestes.showModal();
@@ -180,6 +261,7 @@ map.on('load', () => {
     dessiner();
   });
   map.on('moveend', dessiner);
+  appliquerZone();
   dessiner();
   document.body.classList.add('pret');
 });

@@ -12,6 +12,7 @@
   <div id="map"></div>
   <output id="heure"><b></b><span></span></output>
   <div id="zone-temps"></div>
+  <div id="lueur"></div>
   <div id="version"></div>
 
   <button id="ouvrir-reglages" type="button" aria-label="Réglages du prototype">
@@ -32,6 +33,7 @@
       <label class="option"><input type="checkbox" name="doubleTapMaintenant">Double tap : revenir aussi à « maintenant »</label>
       <label class="option"><input type="checkbox" name="pointFixe">Appui long : ne pas déplacer le point du lieu</label>
       <label class="option"><input type="checkbox" name="iconesApresTap">Icônes visibles seulement après un tap</label>
+      <label class="option"><input type="checkbox" name="suppression">Supprimer un lieu depuis le panneau d'ajout</label>
       <label class="option"><input type="checkbox" name="montrerGestes">Montrer les gestes au premier lancement</label>
       <label class="option aide"><input type="checkbox" name="voirZone">Voir la zone temps (aide à l'essai)</label>
     </form>
@@ -52,11 +54,19 @@
     </form>
   </dialog>
 
-  <!-- Provisoire : le formulaire du §4 le remplacera. -->
-  <dialog id="ajout" closedby="any" aria-labelledby="titre-ajout">
-    <form method="dialog">
-      <header><h2 id="titre-ajout">Ajouter un lieu</h2><button>Annuler</button></header>
-      <p>Le formulaire viendra ici.</p>
+  <!-- Non modal : la carte reste manipulable dessous. -->
+  <dialog id="ajout" closedby="closerequest" aria-label="Ajouter un lieu" autofocus>
+    <form id="recherche" role="search">
+      <input name="nom" type="search" enterkeyhint="search" autocomplete="off" placeholder="Chercher une commune" aria-label="Chercher une commune">
+      <ul></ul>
+      <output></output>
+    </form>
+    <svg id="pin" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 41C16 41 30 25 30 15A14 14 0 1 0 2 15C2 25 16 41 16 41Z"/><circle cx="16" cy="15" r="5"/></svg>
+    <form id="validation" method="dialog">
+      <ul id="lieux" aria-label="Lieux enregistrés" hidden></ul>
+      <h2 aria-live="polite"></h2>
+      <button value="annuler">Annuler</button>
+      <button value="ajouter">Ajouter</button>
     </form>
   </dialog>
 

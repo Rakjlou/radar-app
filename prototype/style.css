@@ -154,3 +154,107 @@ dd { margin: 0; color: #5a6877; }
 .option { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .option input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #2f7de1; }
 .aide { border-top: 1px solid #edf0f3; color: #5a6877; }
+
+/* Lueur de sauvegarde (§3) : monte pendant l'appui, pause, deux scintillements, puis s'éteint. */
+#lueur {
+  position: fixed;
+  inset: 0;
+  box-shadow: inset 0 0 18px 4px rgb(47 125 225 / .9), inset 0 0 90px 12px rgb(47 125 225 / .55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .2s;
+}
+#lueur.monte { opacity: 1; transition: opacity var(--duree) ease-in; }
+#lueur.confirme { animation: scintiller 1.3s; }
+@keyframes scintiller {
+  0%, 25%, 45%, 65% { opacity: 1; }
+  35%, 55% { opacity: .15; }
+  100% { opacity: 0; }
+}
+
+/* Ajout d'un lieu (§4) : seuls les deux panneaux reçoivent les doigts, la carte garde le reste. */
+body:has(#ajout[open]) :is(#heure, #ouvrir-reglages, #zone-temps) { display: none; }
+#ajout {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+#ajout form {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  width: calc(100% - 24px);
+  max-width: 480px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 4px 24px rgb(38 49 61 / .24);
+  pointer-events: auto;
+}
+#ajout ul { margin: 0; padding: 0; list-style: none; }
+
+/* En haut, pour rester visible au-dessus du clavier. */
+#recherche { top: calc(env(safe-area-inset-top) + 64px); overflow: hidden; }
+#recherche input {
+  width: 100%;
+  height: 52px;
+  padding: 0 20px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* en dessous, Safari zoome sur le champ */
+}
+#recherche:focus-within { outline: 2px solid #2f7de1; }
+#recherche li button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 20px;
+  border: 0;
+  border-top: 1px solid #edf0f3;
+  background: none;
+  text-align: left;
+}
+#recherche small { color: #5a6877; font-size: 12px; }
+#recherche output:not(:empty) { display: block; padding: 4px 20px 16px; color: #5a6877; }
+
+/* La pointe est au centre de la carte. */
+#pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  translate: -50% -41px;
+  fill: #26313d;
+  stroke: #fff;
+  stroke-width: 2;
+  filter: drop-shadow(0 2px 4px rgb(38 49 61 / .4));
+}
+#pin circle { fill: #fff; }
+
+#validation {
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 16px;
+}
+#validation h2, #lieux { grid-column: 1 / -1; }
+#validation h2 { text-align: center; }
+#validation button { min-height: 48px; border: 0; border-radius: 12px; background: #edf0f3; }
+#validation button[value=ajouter] { background: #26313d; color: #fff; }
+#lieux { max-height: 156px; overflow-y: auto; border-bottom: 1px solid #edf0f3; touch-action: pan-y; }
+#lieux li { display: flex; justify-content: space-between; align-items: center; min-height: 52px; }
+#validation #lieux button { min-height: 44px; padding: 0 16px; background: none; color: #b3372f; }
+#lieux button:disabled { opacity: .4; }
