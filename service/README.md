@@ -5,6 +5,22 @@
 - `grille.py` : grille commune, codage de la pluie et des nuages, écriture et lecture des images.
 - `radar.py` : dernière mosaïque radar, ramenée sur la grille.
 - `modeles.py` : AROME-PI, AROME et ARPEGE, lus par blocs de 256 Ko dans les [fichiers ouverts d'Open-Meteo](https://github.com/open-meteo/open-data), sans clé.
+- `piaf.py` : prévision de pluie PIAF des 3 prochaines heures, chargée à l'ouverture de l'app.
+- `archive.py` : noms, enregistrement et liste des images.
+
+## Archive
+
+Une image est un fichier, et sa présence est la seule mémoire du service. Dates en UTC :
+
+- `pluie/20261227T1345-radar.webp` : instant et source ;
+- `pluie/20261227T1345-piaf-20261227T1330.webp` : instant, source et heure de la prévision ;
+- `nuages/20261227T1345-arome-pi-20261227T1200.webp`.
+
+Toutes les conversions passent par le fil unique `archive.CONVERSION` : une seule image se calcule à la fois.
+
+## PIAF
+
+`piaf.charger(dossier)` garde la dernière prévision tant qu'une autre n'apporterait pas au moins 15 min de mieux, et ne demande que les échéances qui manquent, à partir du dernier multiple de 5 min. Une prévision complète : environ 35 appels et 120 Mo.
 
 ## Image de pluie
 
