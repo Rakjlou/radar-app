@@ -24,8 +24,8 @@ function bruit(x, y, z) {
   return melanger(plan(zi), plan(zi + 1), fz);
 }
 
-// nuages : couverture de 0 à 1. pluie : mm/h.
-export function meteo(lon, lat, heures) {
+// nuages : couverture de 0 à 1. pluie : mm/h. hiver : ciel très nuageux, à pluie égale.
+export function meteo(lon, lat, heures, hiver) {
   const x = (lon - 2) * 76 - VENT_X * heures;
   const y = (lat - 46.5) * 111 - VENT_Y * heures;
   const front = bruit(x / 330, y / 330, heures / 20);
@@ -33,14 +33,15 @@ export function meteo(lon, lat, heures) {
   const humidite = 0.6 * front + 0.4 * averse;
   return {
     // Quelques trouées, pour montrer aussi la pluie sans nuages.
-    nuages: rampe(0.4, 0.62, humidite) * (1 - rampe(0.7, 0.8, bruit(x / 140, y / 140 + 20, heures / 10))),
-    pluie: 45 * Math.max(0, humidite - 0.53) ** 1.5,
+    nuages: rampe(0.34, 0.64, humidite + (hiver ? 0.14 : 0)) * (1 - rampe(0.7, 0.8, bruit(x / 140, y / 140 + 20, heures / 10))),
+    pluie: 480 * Math.max(0, humidite - 0.53) ** 2.5,
   };
 }
 
-// Seuils de pluie en mm/h, du plus faible au plus fort.
-export const SEUILS_PLUIE = [0.2, 1, 3];
-export const SEUIL_NUAGES = 0.3;
+// Seuils de pluie en mm/h, du plus faible au plus fort : 2,5 et 10 sont ceux du guide de l'OMM.
+export const SEUILS_PLUIE = [0.2, 2.5, 10];
+// Part du ciel couverte : partiellement couvert, puis couvert (5 huitièmes).
+export const SEUILS_NUAGES = [0.3, 0.625];
 
 // 0 : pas de pluie ; 1 à 3 : faible, modérée, forte.
 export const niveauPluie = (pluie) => SEUILS_PLUIE.filter((seuil) => pluie >= seuil).length;

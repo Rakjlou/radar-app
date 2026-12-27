@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { libelle, listeInstants, maintenant } from './instants.js';
-import { SEUIL_NUAGES, meteo, niveauPluie } from './meteo.js';
+import { SEUILS_NUAGES, meteo, niveauPluie } from './meteo.js';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -33,7 +33,7 @@ test('chaque instant a sa pluie et ses nuages en France', () => {
     for (let lon = -4.5; lon <= 8; lon += 0.25) {
       for (let lat = 42.5; lat <= 51; lat += 0.25) {
         const m = meteo(lon, lat, (t - t0) / H);
-        if (m.nuages >= SEUIL_NUAGES) nuages++;
+        if (m.nuages >= SEUILS_NUAGES[0]) nuages++;
         if (niveauPluie(m.pluie)) pluie++;
       }
     }

@@ -1,26 +1,29 @@
 import { MercatorCoordinate } from 'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
-import { SEUILS_PLUIE, SEUIL_NUAGES, hachage, meteo } from './meteo.js';
+import { SEUILS_NUAGES, SEUILS_PLUIE, hachage, meteo } from './meteo.js';
 
 const FINESSE = 8; // px d'écran, environ, entre deux points calculés de la météo
 const MARGE = 0.25; // débord calculé autour de l'écran, pour déplacer la carte sans tout recalculer
 const ESPACEMENT = 100; // px, environ, entre deux motifs dans une grande zone
 const RAYON = 15; // px, place qu'il faut autour d'un motif de taille normale
 const TAILLE_MIN = 0.3; // part de la taille normale sous laquelle un motif n'est plus lisible
+const TAILLE_MIN_LISIERE = 0.6; // de même, dans la bande de gris léger qui borde un ciel couvert
 const LISSAGE = 70; // ms, constante de temps des motifs qui apparaissent, bougent ou disparaissent
 
-// La matrice : MATRICE[nuages ou non][niveau de pluie], fond en RVBA. L'atlas des motifs suit le même ordre.
-// Le « cas » d'un point est son rang dans la matrice : 4 × nuages + niveau de pluie.
+// La matrice : MATRICE[niveau de nuages][niveau de pluie], fond en RVBA. L'atlas des motifs suit le même ordre.
+// Le « cas » d'un point est son rang dans la matrice : 4 × niveau de nuages + niveau de pluie.
+// Sous la pluie, les deux niveaux de nuages se confondent : pas de limite de plus à lire.
 // Un nouveau phénomène ajoute une dimension ici, un canal à la grille et un seuil au shader.
 const MATRICE = [
   [null, [112, 192, 248, 0.46], [52, 128, 232, 0.5], [84, 74, 206, 0.56]],
-  [[126, 144, 164, 0.36], [92, 166, 222, 0.66], [50, 110, 200, 0.68], [70, 60, 172, 0.72]],
+  [[126, 144, 164, 0.2], [92, 166, 222, 0.66], [50, 110, 200, 0.68], [70, 60, 172, 0.72]],
+  [[108, 126, 148, 0.44]],
 ];
 const BORD_NUAGES = [104, 122, 142];
 const BORDS_PLUIE = [[38, 140, 222], [24, 88, 196], [52, 42, 156]];
 
 // Une puissance qui rend la pluie à peu près linéaire dans l'espace : les bords interpolés sont plus lisses.
-const adoucir = (pluie) => pluie ** (2 / 3);
-const SEUILS = [SEUIL_NUAGES, ...SEUILS_PLUIE.map(adoucir)];
+const adoucir = (pluie) => pluie ** 0.4;
+const SEUILS = [...SEUILS_NUAGES, ...SEUILS_PLUIE.map(adoucir)];
 
 const vec = (v) => `vec${v.length}(${v.map((x) => x.toFixed(5))})`;
 const rvb = (c) => vec(c.map((x) => x / 255));
@@ -62,15 +65,17 @@ void main() {
   vec2 m = lire(v_case);
   // Distance à chaque bord, en px : l'écart au seuil rapporté à la pente.
   vec2 pente = max(vec2(length(vec2(dFdx(m.r), dFdy(m.r))), length(vec2(dFdx(m.g), dFdy(m.g)))) * u_ratio, 1e-5);
-  float n = (m.r - ${SEUILS[0].toFixed(5)}) / pente.r;
-  vec3 p = (m.g - ${vec(SEUILS.slice(1))}) / pente.g;
+  vec2 n = (m.r - ${vec(SEUILS.slice(0, 2))}) / pente.r;
+  vec3 p = (m.g - ${vec(SEUILS.slice(2))}) / pente.g;
 
   float r1 = couvre(p.x), r2 = couvre(p.y), r3 = couvre(p.z);
   vec4 parts = vec4(1. - r1, r1 - r2, r2 - r3, r3);
-  couleur = mix(mat4(${MATRICE[0].map(fond)}) * parts, mat4(${MATRICE[1].map(fond)}) * parts, couvre(n));
+  vec4 nuages = mat4(${MATRICE[1].map(fond)}) * parts + (${fond(MATRICE[2][0])} - ${fond(MATRICE[1][0])}) * parts.x * couvre(n.y);
+  couleur = mix(mat4(${MATRICE[0].map(fond)}) * parts, nuages, couvre(n.x));
 
-  trait(n, 4., vec3(1), .55);
-  trait(n, 1.8, ${rvb(BORD_NUAGES)}, .95);
+  // Entre les deux gris, le changement de ton suffit : pas de trait.
+  trait(n.x, 4., vec3(1), .55);
+  trait(n.x, 1.8, ${rvb(BORD_NUAGES)}, .95);
   trait(p.x, 4., vec3(1), .6);
   trait(p.x, 2.1, ${rvb(BORDS_PLUIE[0])}, 1.);
   trait(p.y, 3., vec3(1), .3);
@@ -91,11 +96,11 @@ in vec2 v_atlas;
 out vec4 couleur;
 void main() { couleur = texture(u_atlas, v_atlas); }`;
 
-const COTE = 32; // px, côté d'un motif dans l'atlas : 4 niveaux de pluie sur 2 lignes, sans et avec nuages
+const COTE = 32; // px, côté d'un motif dans l'atlas : une ligne par niveau de nuages, une colonne par niveau de pluie
 
 function dessinerAtlas() {
   const echelle = 4;
-  const canvas = new OffscreenCanvas(4 * COTE * echelle, 2 * COTE * echelle);
+  const canvas = new OffscreenCanvas(4 * COTE * echelle, MATRICE.length * COTE * echelle);
   const ctx = canvas.getContext('2d');
   const nuage = new Path2D('M-9 5 a6.5 6.5 0 0 1 -.6 -13 a9 9 0 0 1 17 -1.6 a7.4 7.4 0 0 1 1.6 14.6 z');
   const goutte = new Path2D('M0 -4.6 C2.2 -1.4 3 0 3 1.6 A3 3 0 0 1 -3 1.6 C-3 0 -2.2 -1.4 0 -4.6 Z');
@@ -123,10 +128,29 @@ function dessinerAtlas() {
     }
     ctx.scale(0.85, 0.85);
     ctx.translate(0, niveau ? -3 : 2);
-    if (!niveau) ctx.fillStyle = 'rgb(255 255 255 / .8)';
+    if (!niveau) ctx.fillStyle = 'rgb(255 255 255 / .95)';
     ctx.fill(nuage);
     ctx.restore();
   }
+  // Ciel couvert : un second nuage dépasse derrière le premier.
+  ctx.translate(COTE / 2, 2.5 * COTE + 2);
+  ctx.save();
+  ctx.translate(5, -4);
+  ctx.scale(0.65, 0.65);
+  ctx.fillStyle = 'rgb(255 255 255 / .5)';
+  ctx.fill(nuage);
+  ctx.restore();
+  ctx.translate(-2.5, 1.5);
+  ctx.scale(0.75, 0.75);
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  ctx.stroke(nuage);
+  ctx.fillStyle = '#000';
+  ctx.fill(nuage);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgb(255 255 255 / .8)';
+  ctx.fill(nuage);
   return canvas;
 }
 
@@ -164,7 +188,7 @@ function cadre(map) {
 }
 
 // La météo de l'écran et de sa marge, sur une grille fixée au sol.
-function calculerGrille({ l, h, echelle, x0, y0 }, heures) {
+function calculerGrille({ l, h, echelle, x0, y0 }, heures, hiver) {
   const pas = FINESSE / (512 * 2 ** Math.round(Math.log2(echelle / 512)));
   const dx = l * MARGE / echelle, dy = h * MARGE / echelle;
   const i0 = Math.floor((x0 - dx) / pas), j0 = Math.floor((y0 - dy) / pas);
@@ -173,32 +197,35 @@ function calculerGrille({ l, h, echelle, x0, y0 }, heures) {
   for (let j = 0, k = 0; j < lignes; j++) {
     for (let i = 0; i < colonnes; i++, k += 2) {
       const { lng, lat } = new MercatorCoordinate((i0 + i) * pas, (j0 + j) * pas).toLngLat();
-      const { nuages, pluie } = meteo(lng, lat, heures);
+      const { nuages, pluie } = meteo(lng, lat, heures, hiver);
       valeurs[k] = nuages;
       valeurs[k + 1] = adoucir(pluie);
     }
   }
-  return { pas, i0, j0, colonnes, lignes, valeurs, heures };
+  return { pas, i0, j0, colonnes, lignes, valeurs, heures, hiver };
 }
 
-function grilleValable(g, { l, h, echelle, x0, y0 }, heures) {
+function grilleValable(g, { l, h, echelle, x0, y0 }, heures, hiver) {
   const taille = g && g.pas * echelle / FINESSE;
-  return g && g.heures === heures && taille > 0.6 && taille < 1.7
+  return g && g.heures === heures && g.hiver === hiver && taille > 0.6 && taille < 1.7
     && x0 / g.pas >= g.i0 + 1 && (x0 + l / echelle) / g.pas <= g.i0 + g.colonnes - 2
     && y0 / g.pas >= g.j0 + 1 && (y0 + h / echelle) / g.pas <= g.j0 + g.lignes - 2;
 }
 
-// Écart à chaque seuil en un point : nuages, puis les trois niveaux de pluie.
+// Écart à chaque seuil en un point : les deux niveaux de nuages, puis les trois de pluie.
 function ecarts({ pas, i0, j0, colonnes, lignes, valeurs }, x, y) {
   const u = Math.min(colonnes - 1.001, Math.max(0, x / pas - i0)), v = Math.min(lignes - 1.001, Math.max(0, y / pas - j0));
   const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = 2 * (j * colonnes + i), s = 2 * colonnes;
   const lire = (c) => (valeurs[k + c] * (1 - a) + valeurs[k + 2 + c] * a) * (1 - b)
     + (valeurs[k + s + c] * (1 - a) + valeurs[k + s + 2 + c] * a) * b;
-  const pluie = lire(1);
-  return SEUILS.map((seuil, n) => (n ? pluie : lire(0)) - seuil);
+  const nuages = lire(0), pluie = lire(1);
+  return SEUILS.map((seuil, n) => (n < 2 ? nuages : pluie) - seuil);
 }
 
-const casDe = (e) => 4 * (e[0] > 0) + (e[1] > 0) + (e[2] > 0) + (e[3] > 0);
+const casDe = (e) => {
+  const pluie = (e[2] > 0) + (e[3] > 0) + (e[4] > 0);
+  return 4 * ((e[0] > 0) + (e[1] > 0 && !pluie)) + pluie;
+};
 
 // Place libre autour d'un point : 1 si aucun bord n'est dans le rayon, 0 s'il est sur un bord.
 const DIRECTIONS = Array.from({ length: 8 }, (_, d) => [Math.cos(d * Math.PI / 4), Math.sin(d * Math.PI / 4)]);
@@ -206,6 +233,7 @@ function place(grille, x, y, ici, rayon) {
   let part = 1;
   for (const [dx, dy] of DIRECTIONS) {
     ecarts(grille, x + dx * rayon, y + dy * rayon).forEach((la, n) => {
+      if (n === 1 && ici[2] > 0) return; // sous la pluie, pas de limite entre les deux gris
       if (ici[n] * la < 0) part = Math.min(part, ici[n] / (ici[n] - la));
     });
   }
@@ -235,7 +263,7 @@ function trouverZones({ pas, i0, j0, colonnes, valeurs }, { l, h, echelle, x0, y
   for (let j = 0, k = 0; j < H; j++) {
     for (let i = 0; i < L; i++, k++) {
       const v = 2 * ((j + jA - j0) * colonnes + i + iA - i0);
-      cas[k] = 4 * (valeurs[v] > SEUILS[0]) + (valeurs[v + 1] > SEUILS[1]) + (valeurs[v + 1] > SEUILS[2]) + (valeurs[v + 1] > SEUILS[3]);
+      cas[k] = casDe(SEUILS.map((seuil, n) => valeurs[n < 2 ? v : v + 1] - seuil));
     }
   }
   const voisins = [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2]];
@@ -255,18 +283,20 @@ function trouverZones({ pas, i0, j0, colonnes, valeurs }, { l, h, echelle, x0, y
   for (let depart = 0; depart < L * H; depart++) {
     if (!cas[depart] || zoneDe[depart] >= 0) continue;
     const points = [depart];
+    let lisiere = false;
     zoneDe[depart] = zones.length;
     for (const k of points) {
       const i = k % L, gauche = i > 0, droite = i < L - 1;
       // Voisins en diagonale compris : une bande étroite reste une seule zone.
       for (const v of [k - L, k + L, ...(gauche ? [k - 1, k - L - 1, k + L - 1] : []), ...(droite ? [k + 1, k - L + 1, k + L + 1] : [])]) {
+        lisiere ||= cas[depart] === 4 && cas[v] === 8;
         if (v >= 0 && v < L * H && zoneDe[v] < 0 && cas[v] === cas[k]) {
           zoneDe[v] = zones.length;
           points.push(v);
         }
       }
     }
-    zones.push({ cas: cas[depart], points, large: points.reduce((m, k) => Math.max(m, distance[k]), 0) });
+    zones.push({ cas: cas[depart], points, lisiere, large: points.reduce((m, k) => Math.max(m, distance[k]), 0) });
   }
   return {
     zones, distance,
@@ -281,7 +311,7 @@ function trouverZones({ pas, i0, j0, colonnes, valeurs }, { l, h, echelle, x0, y
 
 export function creerMotif(map, sousCalque) {
   const etiquettes = map.getStyle().layers.filter(({ type }) => type === 'symbol').map(({ id }) => id);
-  let heures = 0, grille, grilleEnvoyee, aplats, dessins, u, meteoTexture, atlas, tampon, vao;
+  let heures = 0, hiver = false, grille, grilleEnvoyee, aplats, dessins, u, meteoTexture, atlas, tampon, vao;
   let poches = []; // motifs des zones que la grille régulière laisse vides
   let numero = 0, derniereImage = 0;
   const affiches = new Map(); // motifs à l'écran, qui glissent vers leur cible
@@ -331,7 +361,7 @@ export function creerMotif(map, sousCalque) {
 
   const actualiser = () => {
     const c = cadre(map);
-    if (!grilleValable(grille, c, heures)) grille = calculerGrille(c, heures);
+    if (!grilleValable(grille, c, heures, hiver)) grille = calculerGrille(c, heures, hiver);
     const z = trouverZones(grille, c);
     const cibles = [];
     for (const motif of motifsReguliers(c)) {
@@ -347,8 +377,8 @@ export function creerMotif(map, sousCalque) {
     }
     poches = z.zones
       .filter((zone) => !zone.occupee)
-      .map((zone) => placerPoche(c, z, zone))
-      .filter(({ taille }) => taille >= TAILLE_MIN);
+      .map((zone) => ({ ...placerPoche(c, z, zone), min: zone.lisiere ? TAILLE_MIN_LISIERE : TAILLE_MIN }))
+      .filter(({ taille, min }) => taille >= min);
 
     for (const a of affiches.values()) a.cible = { x: a.x, y: a.y, taille: 0 };
     for (const cible of [...cibles, ...poches]) {
@@ -376,7 +406,7 @@ export function creerMotif(map, sousCalque) {
       }
       const cote = COTE * a.taille, px = (a.x - c.x0) * c.echelle, py = (a.y - c.y0) * c.echelle;
       for (const [i, j] of [[0, 0], [1, 0], [0, 1], [0, 1], [1, 0], [1, 1]]) {
-        liste.push((px + (i - 0.5) * cote) / c.l * 2 - 1, 1 - (py + (j - 0.5) * cote) / c.h * 2, (a.cas % 4 + i) / 4, ((a.cas >> 2) + j) / 2);
+        liste.push((px + (i - 0.5) * cote) / c.l * 2 - 1, 1 - (py + (j - 0.5) * cote) / c.h * 2, (a.cas % 4 + i) / 4, ((a.cas >> 2) + j) / MATRICE.length);
       }
     }
     if (enCours) map.triggerRepaint();
@@ -451,9 +481,10 @@ export function creerMotif(map, sousCalque) {
   });
   actualiser();
 
-  return (h) => {
-    if (h === heures) return;
+  return (h, tresNuageux) => {
+    if (h === heures && tresNuageux === hiver) return;
     heures = h;
+    hiver = tresNuageux;
     actualiser();
   };
 }

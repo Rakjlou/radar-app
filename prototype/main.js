@@ -44,6 +44,7 @@ const lueur = document.querySelector('#lueur');
 lueur.style.setProperty('--duree', `${DUREE_LUEUR}ms`);
 const ligne = document.querySelector('#ligne');
 const [titre, detail] = document.querySelector('#heure').children;
+const hiver = document.querySelector('[name=hiver]');
 const dialogues = Object.fromEntries(['reglages', 'ajout'].map((id) => [id, document.getElementById(id)]));
 
 const garder = () => localStorage.setItem(CLE, JSON.stringify({ lieux: LIEUX, lieu: etat.lieu }));
@@ -109,7 +110,7 @@ map.on('load', () => {
     detail.textContent = info ? dateEtHeure(t) : libelle(t, t0);
     document.body.classList.toggle('info', !!info);
 
-    dessinerMeteo((t - t0) / 3_600_000);
+    dessinerMeteo((t - t0) / 3_600_000, hiver.checked);
 
     // À « maintenant » et sans doigt posé, rien ne couvre la carte.
     ligne.classList.toggle('visible', tempsEnCours || etat.instant !== iMaintenant);
@@ -286,6 +287,7 @@ map.on('load', () => {
     },
   });
 
+  hiver.addEventListener('change', dessiner);
   document.querySelector('#ouvrir-reglages').addEventListener('click', () => dialogues.reglages.showModal());
   // Provisoire : l'accès à l'ajout de lieu reste à trouver.
   document.querySelector('#ouvrir-ajout').addEventListener('click', () => {
