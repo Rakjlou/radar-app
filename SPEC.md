@@ -91,32 +91,36 @@ Relâcher avant la fin annule [proposé].
 
 France métropolitaine d'abord, via un service auto-hébergé.
 
+Étude du 27 décembre 2026, avec tests, chiffres et images : [docs/etude-donnees.md](docs/etude-donnees.md).
+
 | Période | Source | Pas | Résolution |
 |---|---|---|---|
-| Passé | mosaïque radar Météo-France | 5 min | jusqu'à ~500 m |
+| Passé | mosaïque radar Météo-France, archivée par le service | 5 min | 500 m |
 | 0 à 3 h | PIAF lame d'eau | 5 min | 1 km |
-| 3 à 6 h | AROME-PI | 15 min | ~1,3 à 2,5 km |
-| 6 h à 2 j | AROME | 1 h | ~1,3 à 2,5 km |
+| 3 à 5 h environ | AROME-PI (6 h moins son délai) | 15 min | ~1,3 km |
+| 5 h à 2 j | AROME | 1 h | ~1,3 à 2,5 km |
 | 2 à 4 j | ARPEGE Europe | 1 h | ~11 km |
 
-- Nuages : modèles ci-dessus, ou EUMETView (WMS) pour l'imagerie satellite.
-- La profondeur du passé dépend de ce que le service archive.
+- Nuages : modèles ci-dessus, AROME-PI compris. EUMETView ne sert que pour le passé.
+- [voulu] 24 h de passé. L'API radar ne donne que la dernière image : le service l'archive. D'anciennes prévisions PIAF, gardées quatre jours, comblent un trou.
+- La clé Météo-France, gratuite, reste sur le serveur.
 - Au-delà de 4 jours ou hors d'Europe : Open-Meteo, plus tard.
 
-Rien de cela n'a été testé en direct. À vérifier avant de coder le service :
+Décisions de Noé, 27 décembre 2026 :
 
-- [ ] PIAF est-il servi par l'API, sous quel format, avec quel délai ?
-- [ ] Quotas du portail Météo-France et taille des fichiers par échéance
-- [ ] Nébulosité disponible dans AROME-PI
-- [ ] Raccord visuel entre radar observé et prévision
-- [ ] Fond de carte : fournisseur, licence, clé (CARTO sert désormais des tuiles « API key required »)
+- [voulu] Service maison plutôt que LibreWXR, qui n'a ni le radar 500 m ni PIAF.
+- [voulu] Radar et PIAF chez Météo-France ; AROME-PI, AROME et ARPEGE dans les fichiers ouverts d'Open-Meteo.
+- Seuils de pluie et de nuages : voir §1. [proposé] Avec les vraies données, gris dense quand deux couches de nuages se superposent : au seuil de 62,5 %, 84 % de la carte serait en gris dense.
+- [voulu] App personnelle pour le moment, fond de carte OpenFreeMap. À revoir si elle est publiée.
+- [voulu] À l'étape 3, limiter et optimiser les appels aux API : seul le service appelle Météo-France, rien n'est demandé deux fois, et on reste loin des quotas (850 requêtes par 5 min pour le radar, 100 par minute pour les autres). [proposé] Radar toutes les 5 min, PIAF seulement quand l'app est ouverte. Détail dans l'étude.
+
+Délais mesurés : radar 2 min, PIAF 9 min, AROME-PI 33 min.
 
 Sources :
-- https://portail-api.meteofrance.fr/
-- https://donneespubliques.meteofrance.fr/client/document/descriptif-piaf-rr_vf_272.pdf
-- https://donneespubliques.meteofrance.fr/client/document/descriptiftechnique_radar_donneespubliques_v1-1_20240116_363.pdf
+- https://portail-api.meteofrance.fr/ (y compris le descriptif PIAF)
+- https://donneespubliques.meteofrance.fr/client/document/descriptiftechnique_radar_donneespubliques_v1-2_20250318_404.pdf
 - https://open-meteo.com/en/docs/meteofrance-api
-- https://github.com/JoshuaKimsey/LibreWXR (serveur radar auto-hébergé, à étudier avant d'écrire le nôtre)
+- https://github.com/JoshuaKimsey/LibreWXR (serveur radar auto-hébergé, comparé dans l'étude)
 
 ## 6. Étapes
 
