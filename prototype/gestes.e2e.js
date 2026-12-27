@@ -97,6 +97,19 @@ test('filigrane : version affichée, transparente aux gestes', async () => {
   await seulement(() => toucher({ x: x + width / 2, y: y + height / 2 }), 'texte');
 });
 
+test('chaque fichier local est demandé avec la version', async () => {
+  const demandes = [];
+  const noter = (r) => { if (r.url().startsWith('http://localhost') && r.resourceType() !== 'document') demandes.push(r.url()); };
+  page.on('request', noter);
+  await page.reload();
+  await page.waitForSelector('body.pret', { state: 'attached' });
+  page.off('request', noter);
+  const version = (await page.locator('#version').innerText()).slice(1);
+  const fichiers = demandes.filter((url) => /\.(js|css)/.test(url));
+  assert.ok(fichiers.length > 1);
+  for (const url of fichiers) assert.ok(url.endsWith(`?v=${version}`), url);
+});
+
 test('le tap attend la fin du délai de double tap', async () => {
   await toucher(C);
   assert.equal((await lire()).texte, '');
