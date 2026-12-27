@@ -11,7 +11,7 @@ body {
 
 #map { position: fixed; inset: 0; }
 
-/* En haut, pour laisser le bas de l'écran à la zone temps. */
+/* En haut, pour laisser le bas de l'écran à la ligne du temps. */
 .maplibregl-ctrl-top-left {
   top: env(safe-area-inset-top);
   max-width: calc(100% - 64px);
@@ -50,40 +50,35 @@ body {
   pointer-events: none;
 }
 
-#point {
-  width: 14px;
-  height: 14px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: #26313d;
-  box-shadow: 0 1px 6px rgb(38 49 61 / .4);
-  pointer-events: none;
-  visibility: hidden;
+/* Pins des lieux ; les doigts les traversent. */
+.pin { pointer-events: none; }
+.pin svg {
+  display: block;
+  width: 22px;
+  fill: #fff;
+  stroke: #26313d;
+  stroke-width: 3;
+  overflow: visible;
+  filter: drop-shadow(0 1px 3px rgb(38 49 61 / .4));
 }
-.info #point { visibility: visible; }
+.pin circle { fill: #26313d; stroke: none; }
+.pin.courant { z-index: 1; }
+.pin.courant svg { width: 26px; fill: #26313d; stroke: #fff; }
+.pin.courant circle { fill: #fff; }
 
-/* Délimite la zone ; les doigts la traversent et gestes.js compare leur position. */
-#zone-temps {
-  position: fixed;
-  inset: auto 32px 0;
-  height: calc(env(safe-area-inset-bottom) + 96px);
-  border-radius: 20px;
-  pointer-events: none;
-}
-#zone-temps.visible { background: rgb(47 125 225 / .16); }
-
-/* Ligne du temps, en haut de la zone pour que le pouce ne la cache pas.
+/* Ligne du temps : un simple affichage, les doigts la traversent.
    Trait : « maintenant ». Pastille : instant affiché. Entre les deux, le chemin parcouru. */
 #ligne {
   --debut: min(var(--maintenant), var(--instant));
   --fin: max(var(--maintenant), var(--instant));
-  position: absolute;
-  inset: 16px 8px auto;
+  position: fixed;
+  inset: auto 40px calc(env(safe-area-inset-bottom) + 28px);
   height: 6px;
   border-radius: 99px;
   background: linear-gradient(to right, #b4bfca var(--debut), #2f7de1 var(--debut) var(--fin), #b4bfca var(--fin));
   box-shadow: 0 0 0 2px rgb(255 255 255 / .9), 0 2px 12px rgb(38 49 61 / .2);
   opacity: 0;
+  pointer-events: none;
   transition: opacity .15s;
 }
 #ligne.visible { opacity: 1; }
@@ -142,9 +137,7 @@ dialog header { display: flex; justify-content: space-between; align-items: cent
 dialog header button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #edf0f3; }
 h2 { margin: 0; font-size: 18px; }
 
-.option { display: flex; align-items: center; gap: 12px; min-height: 44px; }
-.option input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #2f7de1; }
-.aide { color: #5a6877; }
+#ouvrir-ajout { width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: #26313d; color: #fff; }
 
 /* Lueur de sauvegarde (§3) : monte pendant l'appui, pause, deux scintillements, puis s'éteint. */
 #lueur {
@@ -164,7 +157,9 @@ h2 { margin: 0; font-size: 18px; }
 }
 
 /* Ajout d'un lieu (§4) : seuls les deux panneaux reçoivent les doigts, la carte garde le reste. */
-body:has(#ajout[open]) :is(#heure, #ouvrir-reglages, #zone-temps) { display: none; }
+body:has(#ajout[open]) :is(#heure, #ouvrir-reglages, #ligne) { display: none; }
+/* Le pin à poser se distingue de ceux des lieux enregistrés. */
+body:has(#ajout[open]) .pin { opacity: .45; }
 #ajout {
   position: fixed;
   inset: 0;
