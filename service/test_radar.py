@@ -31,6 +31,7 @@ def test_codage():
     # Limite entre deux niveaux à moins de 5 % du seuil.
     for seuil, niveau in (0.2, 3), (2.5, 9), (10, 16):
         assert grille.coder_pluie(np.array([seuil * 0.95, seuil * 1.05])).tolist() == [niveau, niveau + 1]
+        assert grille.coder_pluie(np.array([seuil])) == niveau + 1
 
 
 def test_relecture(tmp_path):
