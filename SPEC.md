@@ -110,8 +110,7 @@ Décisions de Noé, 27 décembre 2026 :
 
 - [voulu] Service maison plutôt que LibreWXR, qui n'a ni le radar 500 m ni PIAF.
 - [voulu] Radar et PIAF chez Météo-France ; AROME-PI, AROME et ARPEGE dans les fichiers ouverts d'Open-Meteo.
-- [voulu] Seuils de pluie 0,2 / 2,5 / 10 mm/h.
-- [voulu] Nuages en deux densités de gris, à essayer dans le prototype. [proposé] Clair dès 30 % de couverture, dense quand deux couches de nuages se superposent.
+- Seuils de pluie et de nuages : voir §1. [proposé] Avec les vraies données, gris dense quand deux couches de nuages se superposent : au seuil de 62,5 %, 84 % de la carte serait en gris dense.
 - [voulu] App personnelle pour le moment, fond de carte OpenFreeMap. À revoir si elle est publiée.
 - [voulu] À l'étape 3, limiter et optimiser les appels aux API : seul le service appelle Météo-France, rien n'est demandé deux fois, et on reste loin des quotas (850 requêtes par 5 min pour le radar, 100 par minute pour les autres). [proposé] Radar toutes les 5 min, PIAF seulement quand l'app est ouverte. Détail dans l'étude.
 

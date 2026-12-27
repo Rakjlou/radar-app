@@ -19,7 +19,7 @@ Pourquoi :
 
 - Service maison.
 - Seuils de pluie : 0,2 / 2,5 / 10 mm/h.
-- Nuages : deux densités de gris, à essayer dans le prototype.
+- Nuages : deux densités de gris, à l'essai dans le prototype.
 - 24 h de passé conservées.
 - App personnelle pour le moment : OpenFreeMap reste le fond de carte.
 - À l'étape 3, limiter et optimiser les appels aux API (voir [Appels](#appels-à-prévoir-à-létape-3)).
@@ -36,7 +36,7 @@ Pourquoi :
 | Nouvelle prévision | toutes les 5 min, prête 9,0 à 9,4 min après | testé, 4 relevés |
 | Taille | 3,5 Mo par échéance | testé |
 
-**Combler le passé.** Le 27 décembre à 5 h UTC, toutes les prévisions depuis le 23 à 0 h étaient disponibles, sans trou. L'échéance +5 min d'une ancienne prévision ressemble assez au radar pour le remplacer : 68 % de recouvrement des zones de pluie, 15 % de surface en trop. Elle est moins juste sur les pluies fortes. À utiliser seulement là où le radar manque : 24 h demandent 288 requêtes et 1 Go.
+**Combler le passé.** Le 27 décembre à 5 h UTC, toutes les prévisions depuis le 23 à 0 h étaient disponibles, sans trou. L'échéance +5 min d'une ancienne prévision ressemble assez au radar pour le remplacer : 70 % de recouvrement des zones de pluie, 13 % de surface en trop (cinq instants). Elle est moins juste sur les pluies fortes. À utiliser seulement là où le radar manque : 24 h demandent 288 requêtes et 1 Go.
 
 Une seule échéance par requête, et pas de compression à l'envoi (testé). L'API répond parfois « endpoint SUSPENDED » : réessayer après quelques secondes suffit.
 
@@ -46,7 +46,7 @@ Une seule échéance par requête, et pas de compression à l'envoi (testé). L'
 |---|---|---|
 | Résolution et pas | 500 m (HDF5) ou 1 km (BUFR), toutes les 5 min | testé sur un fichier réel, 3472 × 3472 points |
 | Taille | 1,7 à 2,1 Mo par image en 500 m, soit 0,5 à 0,6 Go par jour ; 0,5 Mo en 1 km | testé |
-| Délai | 2,1 à 2,2 min après la fin des 5 min mesurées | testé, 3 relevés |
+| Délai | 2,1 à 2,2 min après la fin des 5 min mesurées | testé, 4 relevés |
 | Historique | aucun : seule la dernière image est servie | lu et constaté |
 
 L'API « Paquet radar » regroupe les trois dernières images de chaque quart d'heure : utile pour rattraper une image manquée. Une image compressée pèse entre 13 et 335 Ko selon la pluie (lu).
@@ -105,7 +105,15 @@ PIAF évite ce saut : il extrapole le radar, puis passe au modèle, en général
 
 ![Radar et PIAF](etude-donnees/raccord-piaf.png)
 
-@@PIAF@@
+À 6 h 20 (Paris), la prévision PIAF disponible date de 6 h 10. Comparée au radar de 6 h 30, au seuil de 0,2 mm/h :
+
+| Comparé au radar de 6 h 30 | Recouvrement |
+|---|---|
+| le radar lui-même, 10 min plus tôt | 57 % |
+| PIAF | 53 % |
+| AROME-PI | 28 % |
+
+Passer du radar à PIAF change donc à peine plus l'image que 10 min de pluie réelle. PIAF perd ensuite en précision : sur cinq instants de la matinée, 44 % à 30 min et 27 % à 1 h.
 
 **À 3 h, de PIAF à AROME-PI**
 
@@ -135,7 +143,7 @@ Sur l'image radar du 30 septembre, la part « forte » passe de 10 à 4 % de la 
 
 Du 20 au 27 décembre, dans AROME-PI, les nuages couvrent en moyenne 88 % de la carte au seuil de 30 %, 86 % à 50 % et 84 % à 62,5 %. Le seuil ne change presque rien : les nuages du modèle sont le plus souvent présents ou absents. Le mois de décembre est défavorable : refaire la mesure en été.
 
-**Entre les deux gris**, un second seuil de couverture ne servirait donc à rien : 79 % de la carte dépasse déjà 95 %. Le nombre de couches sépare mieux. Proposition à essayer :
+**Entre les deux gris**, un second seuil de couverture ne servirait donc à rien : 79 % de la carte dépasse déjà 95 %. Le nombre de couches sépare mieux. Le prototype utilise 62,5 % pour l'essai, avec de fausses données : sur les vraies, presque tout serait gris dense. Proposition pour les vraies données :
 
 | Aplat | Règle | Part de la carte, 20 au 27 décembre |
 |---|---|---|
