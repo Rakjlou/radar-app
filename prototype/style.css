@@ -37,6 +37,9 @@ body {
 }
 
 #heure :empty { display: none; }
+#heure span { transition: opacity .2s; }
+#heure .retard { opacity: .4; }
+#heure small { color: #5a6877; font-size: 13px; }
 #heure:not(:has(:not(:empty))) { display: none; }
 
 /* Sous les sources : les panneaux s'ouvrent en bas et ne le cachent pas. */
@@ -49,6 +52,9 @@ body {
   text-shadow: 0 0 3px #fff;
   pointer-events: none;
 }
+
+/* La carte réécrit ses mentions à sa guise : la date y vient du style. */
+.date-donnees::after { content: var(--date-donnees); }
 
 /* Pins des lieux ; les doigts les traversent. */
 .pin { pointer-events: none; }
@@ -139,6 +145,15 @@ h2 { margin: 0; font-size: 18px; }
 
 .option { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; }
 .option input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #2f7de1; }
+#fictive[hidden], #service[hidden], #vraie[hidden] { display: none; }
+#service { display: grid; gap: 8px; margin-bottom: 16px; }
+h3 { margin: 0; font-size: inherit; }
+#service input { height: 48px; padding: 0 12px; border: 1px solid #b4bfca; border-radius: 12px; font: inherit; font-size: 16px; }
+#service button { min-height: 48px; border: 0; border-radius: 12px; background: #edf0f3; }
+#vraie { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+#vraie p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+#vraie span { color: #5a6877; }
+#vraie button { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #b3372f; }
 #ouvrir-ajout { width: 100%; min-height: 52px; border: 0; border-radius: 12px; background: #26313d; color: #fff; }
 
 /* Lueur de sauvegarde (§3) : monte pendant l'appui, pause, deux scintillements, puis s'éteint. */

@@ -1,5 +1,5 @@
 import { MercatorCoordinate } from 'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
-import { SEUILS_NUAGES, SEUILS_PLUIE, hachage, meteo } from './meteo.js';
+import { SEUILS_PLUIE, SEUIL_NUAGES, adoucir, hachage } from './meteo.js';
 
 const FINESSE = 8; // px d'écran, environ, entre deux points calculés de la météo
 const MARGE = 0.25; // débord calculé autour de l'écran, pour déplacer la carte sans tout recalculer
@@ -7,12 +7,13 @@ const ESPACEMENT = 100; // px, environ, entre deux motifs dans une grande zone
 const RAYON = 15; // px, place qu'il faut autour d'un motif de taille normale
 const TAILLE_MIN = 0.3; // part de la taille normale sous laquelle un motif n'est plus lisible
 const TAILLE_MIN_LISIERE = 0.6; // de même, dans la bande de gris léger qui borde un ciel couvert
+const FONDU = 24; // px, bande où la météo s'efface avant la limite des données
 const LISSAGE = 70; // ms, constante de temps des motifs qui apparaissent, bougent ou disparaissent
 
 // La matrice : MATRICE[niveau de nuages][niveau de pluie], fond en RVBA. L'atlas des motifs suit le même ordre.
 // Le « cas » d'un point est son rang dans la matrice : 4 × niveau de nuages + niveau de pluie.
 // Sous la pluie, les deux niveaux de nuages se confondent : pas de limite de plus à lire.
-// Un nouveau phénomène ajoute une dimension ici, un canal à la grille et un seuil au shader.
+// Un nouveau phénomène ajoute une dimension ici, une valeur à la grille et un seuil au shader.
 const MATRICE = [
   [null, [112, 192, 248, 0.46], [52, 128, 232, 0.5], [84, 74, 206, 0.56]],
   [[126, 144, 164, 0.2], [92, 166, 222, 0.66], [50, 110, 200, 0.68], [70, 60, 172, 0.72]],
@@ -21,9 +22,9 @@ const MATRICE = [
 const BORD_NUAGES = [104, 122, 142];
 const BORDS_PLUIE = [[38, 140, 222], [24, 88, 196], [52, 42, 156]];
 
-// Une puissance qui rend la pluie à peu près linéaire dans l'espace : les bords interpolés sont plus lisses.
-const adoucir = (pluie) => pluie ** 0.4;
-const SEUILS = [...SEUILS_NUAGES, ...SEUILS_PLUIE.map(adoucir)];
+// Écarts dont dépend l'aspect d'un point : les deux gris, puis les trois pluies. Valeur de la grille lue par chacun, et son seuil.
+const VALEUR = [0, 1, 2, 2, 2];
+const SEUILS = [SEUIL_NUAGES, SEUIL_NUAGES, ...SEUILS_PLUIE.map(adoucir)];
 
 const vec = (v) => `vec${v.length}(${v.map((x) => x.toFixed(5))})`;
 const rvb = (c) => vec(c.map((x) => x / 255));
@@ -42,19 +43,22 @@ const FRAGMENT_APLATS = `#version 300 es
 precision highp float;
 uniform sampler2D u_meteo;
 uniform float u_ratio;
+uniform vec4 u_limites; // gauche, haut, droite et bas des données, en cases de la grille
+uniform float u_fondu;
+uniform float u_pente; // variation de la météo par px en dessous de laquelle elle est plate
 in vec2 v_case;
 out vec4 couleur;
 
 // Interpolation bicubique en quatre lectures : sans elle, les bords montrent la grille.
-vec2 lire(vec2 p) {
+vec3 lire(vec2 p) {
   vec2 taille = vec2(textureSize(u_meteo, 0));
   vec2 i = floor(p), f = p - i, g = 1. - f;
   vec2 w0 = g * g * g / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6.;
   vec2 w3 = f * f * f / 6., w2 = 1. - w0 - w1 - w3;
   vec2 a = w0 + w1, b = w2 + w3;
   vec2 pa = (i - .5 + w1 / a) / taille, pb = (i + 1.5 + w3 / b) / taille;
-  return a.y * (a.x * texture(u_meteo, pa).rg + b.x * texture(u_meteo, vec2(pb.x, pa.y)).rg)
-       + b.y * (a.x * texture(u_meteo, vec2(pa.x, pb.y)).rg + b.x * texture(u_meteo, pb).rg);
+  return a.y * (a.x * texture(u_meteo, pa).rgb + b.x * texture(u_meteo, vec2(pb.x, pa.y)).rgb)
+       + b.y * (a.x * texture(u_meteo, vec2(pa.x, pb.y)).rgb + b.x * texture(u_meteo, pb).rgb);
 }
 float couvre(float d) { return clamp(d * u_ratio + .5, 0., 1.); }
 void trait(float d, float largeur, vec3 teinte, float alpha) {
@@ -62,11 +66,11 @@ void trait(float d, float largeur, vec3 teinte, float alpha) {
   couleur = vec4(teinte * alpha, alpha) + couleur * (1. - alpha);
 }
 void main() {
-  vec2 m = lire(v_case);
+  vec3 m = lire(v_case);
   // Distance à chaque bord, en px : l'écart au seuil rapporté à la pente.
-  vec2 pente = max(vec2(length(vec2(dFdx(m.r), dFdy(m.r))), length(vec2(dFdx(m.g), dFdy(m.g)))) * u_ratio, 1e-5);
-  vec2 n = (m.r - ${vec(SEUILS.slice(0, 2))}) / pente.r;
-  vec3 p = (m.g - ${vec(SEUILS.slice(2))}) / pente.g;
+  vec3 dx = dFdx(m), dy = dFdy(m), pente = max(sqrt(dx * dx + dy * dy) * u_ratio, u_pente);
+  vec2 n = (m.rg - ${vec(SEUILS.slice(0, 2))}) / pente.rg;
+  vec3 p = (m.b - ${vec(SEUILS.slice(2))}) / pente.b;
 
   float r1 = couvre(p.x), r2 = couvre(p.y), r3 = couvre(p.z);
   vec4 parts = vec4(1. - r1, r1 - r2, r2 - r3, r3);
@@ -82,6 +86,9 @@ void main() {
   trait(p.y, 1.5, ${rvb(BORDS_PLUIE[1])}, 1.);
   trait(p.z, 3., vec3(1), .3);
   trait(p.z, 1.5, ${rvb(BORDS_PLUIE[2])}, 1.);
+
+  vec4 reste = vec4(v_case - u_limites.xy, u_limites.zw - v_case) / u_fondu;
+  couleur *= smoothstep(0., 1., min(min(reste.x, reste.y), min(reste.z, reste.w)));
 }`;
 
 const SOMMET_MOTIFS = `#version 300 es
@@ -187,27 +194,20 @@ function cadre(map) {
   return { l, h, echelle, x0: x - l / 2 / echelle, y0: y - h / 2 / echelle };
 }
 
-// La météo de l'écran et de sa marge, sur une grille fixée au sol.
-function calculerGrille({ l, h, echelle, x0, y0 }, heures, hiver) {
+// La météo de l'écran et de sa marge, sur une grille fixée au sol. Sans scène, un ciel clair.
+function calculerGrille({ l, h, echelle, x0, y0 }, scene) {
   const pas = FINESSE / (512 * 2 ** Math.round(Math.log2(echelle / 512)));
   const dx = l * MARGE / echelle, dy = h * MARGE / echelle;
   const i0 = Math.floor((x0 - dx) / pas), j0 = Math.floor((y0 - dy) / pas);
   const colonnes = Math.ceil((l / echelle + 2 * dx) / pas) + 2, lignes = Math.ceil((h / echelle + 2 * dy) / pas) + 2;
-  const valeurs = new Float32Array(2 * colonnes * lignes);
-  for (let j = 0, k = 0; j < lignes; j++) {
-    for (let i = 0; i < colonnes; i++, k += 2) {
-      const { lng, lat } = new MercatorCoordinate((i0 + i) * pas, (j0 + j) * pas).toLngLat();
-      const { nuages, pluie } = meteo(lng, lat, heures, hiver);
-      valeurs[k] = nuages;
-      valeurs[k + 1] = adoucir(pluie);
-    }
-  }
-  return { pas, i0, j0, colonnes, lignes, valeurs, heures, hiver };
+  const grille = { pas, i0, j0, colonnes, lignes, valeurs: new Float32Array(3 * colonnes * lignes), pente: 1e-5, scene };
+  scene?.remplir(grille);
+  return grille;
 }
 
-function grilleValable(g, { l, h, echelle, x0, y0 }, heures, hiver) {
+function grilleValable(g, { l, h, echelle, x0, y0 }, scene) {
   const taille = g && g.pas * echelle / FINESSE;
-  return g && g.heures === heures && g.hiver === hiver && taille > 0.6 && taille < 1.7
+  return g && g.scene === scene && taille > 0.6 && taille < 1.7
     && x0 / g.pas >= g.i0 + 1 && (x0 + l / echelle) / g.pas <= g.i0 + g.colonnes - 2
     && y0 / g.pas >= g.j0 + 1 && (y0 + h / echelle) / g.pas <= g.j0 + g.lignes - 2;
 }
@@ -215,11 +215,11 @@ function grilleValable(g, { l, h, echelle, x0, y0 }, heures, hiver) {
 // Écart à chaque seuil en un point : les deux niveaux de nuages, puis les trois de pluie.
 function ecarts({ pas, i0, j0, colonnes, lignes, valeurs }, x, y) {
   const u = Math.min(colonnes - 1.001, Math.max(0, x / pas - i0)), v = Math.min(lignes - 1.001, Math.max(0, y / pas - j0));
-  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = 2 * (j * colonnes + i), s = 2 * colonnes;
-  const lire = (c) => (valeurs[k + c] * (1 - a) + valeurs[k + 2 + c] * a) * (1 - b)
-    + (valeurs[k + s + c] * (1 - a) + valeurs[k + s + 2 + c] * a) * b;
-  const nuages = lire(0), pluie = lire(1);
-  return SEUILS.map((seuil, n) => (n < 2 ? nuages : pluie) - seuil);
+  const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = 3 * (j * colonnes + i), s = 3 * colonnes;
+  const lire = (c) => (valeurs[k + c] * (1 - a) + valeurs[k + 3 + c] * a) * (1 - b)
+    + (valeurs[k + s + c] * (1 - a) + valeurs[k + s + 3 + c] * a) * b;
+  const lues = [lire(0), lire(1), lire(2)];
+  return SEUILS.map((seuil, n) => lues[VALEUR[n]] - seuil);
 }
 
 const casDe = (e) => {
@@ -227,9 +227,12 @@ const casDe = (e) => {
   return 4 * ((e[0] > 0) + (e[1] > 0 && !pluie)) + pluie;
 };
 
-// Place libre autour d'un point : 1 si aucun bord n'est dans le rayon, 0 s'il est sur un bord.
+// Place libre autour d'un point : 1 si aucun bord n'est dans le rayon, 0 s'il est sur un bord ou trop près de la limite des données.
+const PARTOUT = { gauche: -9, droite: 9, haut: -9, bas: 9 };
 const DIRECTIONS = Array.from({ length: 8 }, (_, d) => [Math.cos(d * Math.PI / 4), Math.sin(d * Math.PI / 4)]);
 function place(grille, x, y, ici, rayon) {
+  const { gauche, droite, haut, bas } = grille.scene.limites ?? PARTOUT;
+  if (x < gauche + rayon || x > droite - rayon || y < haut + rayon || y > bas - rayon) return 0;
   let part = 1;
   for (const [dx, dy] of DIRECTIONS) {
     ecarts(grille, x + dx * rayon, y + dy * rayon).forEach((la, n) => {
@@ -262,8 +265,8 @@ function trouverZones({ pas, i0, j0, colonnes, valeurs }, { l, h, echelle, x0, y
   const cas = new Uint8Array(L * H), distance = new Float32Array(L * H).fill(1e3), zoneDe = new Int32Array(L * H).fill(-1);
   for (let j = 0, k = 0; j < H; j++) {
     for (let i = 0; i < L; i++, k++) {
-      const v = 2 * ((j + jA - j0) * colonnes + i + iA - i0);
-      cas[k] = casDe(SEUILS.map((seuil, n) => valeurs[n < 2 ? v : v + 1] - seuil));
+      const v = 3 * ((j + jA - j0) * colonnes + i + iA - i0);
+      cas[k] = casDe(SEUILS.map((seuil, n) => valeurs[v + VALEUR[n]] - seuil));
     }
   }
   const voisins = [[-1, 0, 1], [0, -1, 1], [-1, -1, Math.SQRT2], [1, -1, Math.SQRT2]];
@@ -311,7 +314,7 @@ function trouverZones({ pas, i0, j0, colonnes, valeurs }, { l, h, echelle, x0, y
 
 export function creerMotif(map, sousCalque) {
   const etiquettes = map.getStyle().layers.filter(({ type }) => type === 'symbol').map(({ id }) => id);
-  let heures = 0, hiver = false, grille, grilleEnvoyee, aplats, dessins, u, meteoTexture, atlas, tampon, vao;
+  let scene, grille, grilleEnvoyee, aplats, dessins, u, meteoTexture, atlas, tampon, vao;
   let poches = []; // motifs des zones que la grille régulière laisse vides
   let numero = 0, derniereImage = 0;
   const affiches = new Map(); // motifs à l'écran, qui glissent vers leur cible
@@ -361,7 +364,7 @@ export function creerMotif(map, sousCalque) {
 
   const actualiser = () => {
     const c = cadre(map);
-    if (!grilleValable(grille, c, heures, hiver)) grille = calculerGrille(c, heures, hiver);
+    if (!grilleValable(grille, c, scene)) grille = calculerGrille(c, scene);
     const z = trouverZones(grille, c);
     const cibles = [];
     for (const motif of motifsReguliers(c)) {
@@ -419,7 +422,7 @@ export function creerMotif(map, sousCalque) {
     onAdd(_, gl) {
       aplats = programme(gl, SOMMET_APLATS, FRAGMENT_APLATS);
       dessins = programme(gl, SOMMET_MOTIFS, FRAGMENT_MOTIFS);
-      u = Object.fromEntries(['u_grille', 'u_ratio'].map((nom) => [nom, gl.getUniformLocation(aplats, nom)]));
+      u = Object.fromEntries(['u_grille', 'u_ratio', 'u_limites', 'u_fondu', 'u_pente'].map((nom) => [nom, gl.getUniformLocation(aplats, nom)]));
       meteoTexture = texture(gl, gl.LINEAR);
       grilleEnvoyee = null;
       atlas = texture(gl, gl.LINEAR_MIPMAP_LINEAR);
@@ -445,12 +448,16 @@ export function creerMotif(map, sousCalque) {
       if (grilleEnvoyee !== grille) {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, grille.colonnes, grille.lignes, 0, gl.RG, gl.FLOAT, grille.valeurs);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB16F, grille.colonnes, grille.lignes, 0, gl.RGB, gl.FLOAT, grille.valeurs);
         grilleEnvoyee = grille;
       }
       const cases = 1 / (grille.pas * c.echelle);
       gl.uniform4f(u.u_grille, c.x0 / grille.pas - grille.i0, c.y0 / grille.pas - grille.j0, c.l * cases, c.h * cases);
       gl.uniform1f(u.u_ratio, gl.drawingBufferWidth / c.l);
+      const { gauche, droite, haut, bas } = grille.scene?.limites ?? PARTOUT;
+      gl.uniform4f(u.u_limites, gauche / grille.pas - grille.i0, haut / grille.pas - grille.j0, droite / grille.pas - grille.i0, bas / grille.pas - grille.j0);
+      gl.uniform1f(u.u_fondu, FONDU * cases);
+      gl.uniform1f(u.u_pente, grille.pente);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       const points = sommets(c);
@@ -481,10 +488,10 @@ export function creerMotif(map, sousCalque) {
   });
   actualiser();
 
-  return (h, tresNuageux) => {
-    if (h === heures && tresNuageux === hiver) return;
-    heures = h;
-    hiver = tresNuageux;
+  // Montre une scène de meteo.js ou de images.js.
+  return (nouvelle) => {
+    if (nouvelle === scene) return;
+    scene = nouvelle;
     actualiser();
   };
 }

@@ -41,8 +41,29 @@ export function meteo(lon, lat, heures, hiver) {
 
 // Seuils de pluie en mm/h, du plus faible au plus fort : 2,5 et 10 sont ceux du guide de l'OMM.
 export const SEUILS_PLUIE = [0.2, 2.5, 10];
-// Part du ciel couverte : partiellement couvert, puis couvert (5 huitièmes).
-export const SEUILS_NUAGES = [0.3, 0.625];
+// Part du ciel couverte : gris léger pour la couverture totale, gris dense pour la deuxième couche la plus couverte.
+export const SEUIL_NUAGES = 0.3;
+// La météo fictive n'a pas de couches : le gris dense y commence à 5 huitièmes de couverture.
+const SANS_COUCHES = 0.625 - SEUIL_NUAGES;
 
 // 0 : pas de pluie ; 1 à 3 : faible, modérée, forte.
 export const niveauPluie = (pluie) => SEUILS_PLUIE.filter((seuil) => pluie >= seuil).length;
+// Une puissance qui rend la pluie à peu près linéaire dans l'espace : les bords interpolés sont plus lisses.
+// Les images du service ont la même échelle.
+export const adoucir = (pluie) => pluie ** 0.4;
+
+// Une scène remplit la grille de motif.js, fixée au sol : le point (i, j) est en (i0 + i, j0 + j) × pas, en coordonnées
+// Mercator (0 à 1), et porte trois valeurs : couverture totale, deuxième couche la plus couverte, pluie adoucie.
+export const sceneFictive = (heures, hiver) => ({
+  remplir({ pas, i0, j0, colonnes, lignes, valeurs }) {
+    for (let j = 0, k = 0; j < lignes; j++) {
+      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (j0 + j) * pas))) * 180 / Math.PI;
+      for (let i = 0; i < colonnes; i++, k += 3) {
+        const { nuages, pluie } = meteo((i0 + i) * pas * 360 - 180, lat, heures, hiver);
+        valeurs[k] = nuages;
+        valeurs[k + 1] = nuages - SANS_COUCHES;
+        valeurs[k + 2] = adoucir(pluie);
+      }
+    }
+  },
+});

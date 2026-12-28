@@ -1,8 +1,11 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.23.1/dist/maplibre-gl.mjs';
 import { preparerAjout } from './ajout.js';
 import { ecouterGestes } from './gestes.js';
-import { dateEtHeure, libelle, listeInstants, maintenant } from './instants.js';
+import { sceneImages } from './images.js';
+import { aCharger, associer, dateEtHeure, libelle, listeInstants, maintenant, plusProche } from './instants.js';
+import { sceneFictive } from './meteo.js';
 import { creerMotif } from './motif.js';
+import { effacerReglages, garderReglages, lireReglages, normaliserAdresse, ouvrirService } from './service.js';
 
 document.querySelector('#version').textContent = `v${VERSION}`;
 
@@ -38,26 +41,31 @@ const HAUTEUR_PIN = 19; // px, de la pointe d'un pin au centre de sa tête
 const AU_CENTRE = 10; // px, en deçà un lieu est déjà au centre de l'écran
 const PX_PAR_ZOOM = 128; // un niveau de zoom, comme le zoom à un doigt de MapLibre ; vers le bas on agrandit, comme Google Maps
 const DUREE_INFO = 4000; // ms
+const DUREE_MENTIONS = 5000; // ms, comme l'admet OpenStreetMap
+const DUREE_RETARD = 300; // ms avant de montrer que l'image de l'instant choisi manque encore
+const PERIMEE = 10 * 60_000; // ms, au-delà « maintenant » n'est plus maintenant : son heure s'affiche
 const DUREE_LUEUR = 1000; // ms, une fois l'appui long reconnu
 
 const lueur = document.querySelector('#lueur');
 lueur.style.setProperty('--duree', `${DUREE_LUEUR}ms`);
 const ligne = document.querySelector('#ligne');
-const [titre, detail] = document.querySelector('#heure').children;
+const [titre, detail, avis] = document.querySelector('#heure').children;
 const hiver = document.querySelector('[name=hiver]');
 const dialogues = Object.fromEntries(['reglages', 'ajout'].map((id) => [id, document.getElementById(id)]));
 
 const garder = () => localStorage.setItem(CLE, JSON.stringify({ lieux: LIEUX, lieu: etat.lieu }));
 
-const t0 = maintenant();
-const instants = listeInstants(t0);
-const iMaintenant = instants.indexOf(t0);
+// Adresse et mot de passe du service, s'ils sont saisis. Avec eux, la météo fictive ne sert plus jamais : on la prendrait pour la vraie.
+const reglages = lireReglages();
+
+let t0 = maintenant();
+let instants = reglages ? [t0] : listeInstants(t0);
+let iMaintenant = instants.indexOf(t0);
 const etat = { lieu: memoire.lieu ?? 0, instant: iMaintenant };
 const depart = LIEUX[etat.lieu];
 
 // Un pas de temps occupe la même place partout : les 2 h passées restent lisibles à côté des 4 jours à venir.
-const surLigne = (i) => `${100 * i / (instants.length - 1)}%`;
-ligne.style.setProperty('--maintenant', surLigne(iMaintenant));
+const surLigne = (i) => `${100 * i / Math.max(1, instants.length - 1)}%`;
 
 // Les gestes à un doigt sont les nôtres (gestes.js) ; MapLibre garde le déplacement et le zoom à deux doigts.
 const map = new maplibregl.Map({
@@ -76,7 +84,23 @@ const map = new maplibregl.Map({
   attributionControl: false,
 });
 map.touchZoomRotate.disableRotation();
-map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-left');
+const lien = (adresse, texte) => `<a href="${adresse}" target="_blank">${texte}</a>`;
+map.addControl(new maplibregl.AttributionControl({
+  compact: true,
+  // Licence Ouverte 2.0 : la source et la date des données, écrite par le style. CC BY 4.0 : lien, licence et modifications.
+  customAttribution: reglages ? [
+    `Source : ${lien('https://donneespubliques.meteofrance.fr/', 'Météo-France')}<span class="date-donnees"></span>`,
+    `${lien('https://open-meteo.com/', 'Weather data by Open-Meteo.com')} (${lien('https://creativecommons.org/licenses/by/4.0/deed.fr', 'CC BY 4.0')}), données transformées`,
+  ] : [],
+}), 'top-left');
+
+// Dépliées à l'ouverture, les mentions laissent la place au premier toucher, ou après quelques secondes.
+const replierMentions = () => document.querySelector('.maplibregl-ctrl-attrib').classList.remove('maplibregl-compact-show');
+const minuteurMentions = setTimeout(replierMentions, DUREE_MENTIONS);
+map.getContainer().addEventListener('pointerdown', () => {
+  clearTimeout(minuteurMentions);
+  replierMentions();
+}, { once: true });
 
 const pointDe = ({ point, centre }) => point ?? centre;
 
@@ -96,25 +120,87 @@ const dessinerPins = () => {
 dessinerPins();
 
 // Pour la console et les tests.
-globalThis.radar = { map, etat, instants, iMaintenant, LIEUX };
+globalThis.radar = { map, etat, LIEUX, get instants() { return instants; }, get iMaintenant() { return iMaintenant; } };
 
 map.on('load', () => {
   const dessinerMeteo = creerMotif(map, map.getStyle().layers.find(({ type }) => type === 'symbol').id);
   let info; // titre affiché après un tap ou une sauvegarde
   let minuteurInfo;
   let tempsEnCours = false;
+  let fictive; // scène fictive à l'écran
+  let service;
+  let images = []; // images de chaque instant : { pluie, nuages }, un nom ou undefined
+  let affichee; // vraie météo à l'écran : { t, cle, manque }
+  let panne; // message du service
+  let recue = Date.now(); // heure de la dernière liste
+  let listeEnAttente; // arrivée pendant un glissement, appliquée quand le doigt se lève
+  let retard = false; // l'image de l'instant choisi se fait attendre
+  let minuteurRetard;
+  let instantVu = iMaintenant, sens = 0;
+
+  const chemins = (i) => Object.entries(images[i] ?? {}).map(([genre, nom]) => nom && `images/${genre}/${nom}`);
+
+  // Montre l'instant choisi si ses images sont là ; sinon, garde les précédentes et le signale si cela dure.
+  const montrerImages = () => {
+    const t = instants[etat.instant];
+    if (etat.instant !== instantVu) sens = Math.sign(etat.instant - instantVu);
+    instantVu = etat.instant;
+    service.vouloir(aCharger(instants, t0, etat.instant, sens).flatMap(chemins).filter(Boolean));
+
+    const cle = chemins(etat.instant).join();
+    const [pluie, nuages] = images.length ? chemins(etat.instant).map(service.prendre) : [];
+    if (pluie !== undefined && nuages !== undefined) {
+      if (affichee?.cle !== cle) dessinerMeteo(sceneImages(pluie, nuages));
+      const manque = { pluie: 'Pluie indisponible', nuages: 'Nuages indisponibles', tout: 'Météo indisponible' };
+      radar.affichee = affichee = { t, cle, manque: pluie ? !nuages && manque.nuages : nuages ? manque.pluie : manque.tout };
+    }
+    // À « maintenant », la météo d'il y a 5 min reste bonne le temps de charger la nouvelle.
+    const aJour = affichee && Math.abs(affichee.t - t) <= (t === t0 ? PERIMEE : 0);
+    if (aJour) {
+      clearTimeout(minuteurRetard);
+      minuteurRetard = undefined;
+      retard = false;
+    } else {
+      minuteurRetard ??= setTimeout(() => {
+        retard = true;
+        dessiner();
+      }, DUREE_RETARD);
+    }
+  };
+
+  const montrerFictive = () => {
+    const heures = (instants[etat.instant] - t0) / 3_600_000, cle = `${heures},${hiver.checked}`;
+    if (cle !== fictive) dessinerMeteo(sceneFictive(heures, hiver.checked));
+    fictive = cle;
+  };
 
   const dessiner = () => {
-    const t = instants[etat.instant];
-    titre.textContent = info ?? '';
-    detail.textContent = info ? dateEtHeure(t) : libelle(t, t0);
-    document.body.classList.toggle('info', !!info);
+    if (service) montrerImages();
+    else montrerFictive();
 
-    dessinerMeteo((t - t0) / 3_600_000, hiver.checked);
+    const t = instants[etat.instant];
+    const perimee = service && Date.now() - recue > PERIMEE;
+    titre.textContent = info ?? '';
+    detail.textContent = info || perimee ? dateEtHeure(t) : libelle(t, t0);
+    // Rien n'est encore arrivé : ce n'est pas un ciel clair.
+    avis.textContent = panne || (retard && !detail.textContent ? 'Chargement…' : !retard && affichee?.manque) || '';
+    detail.classList.toggle('retard', retard);
+    document.body.classList.toggle('info', !!info);
 
     // À « maintenant » et sans doigt posé, rien ne couvre la carte.
     ligne.classList.toggle('visible', tempsEnCours || etat.instant !== iMaintenant);
+    ligne.style.setProperty('--maintenant', surLigne(iMaintenant));
     ligne.style.setProperty('--instant', surLigne(etat.instant));
+  };
+
+  // Nouvelle liste : on reste à « maintenant », qui avance, ou sur l'instant regardé.
+  const appliquerListe = (liste) => {
+    const t = instants[etat.instant], present = t === t0;
+    ({ t0, instants, images } = liste);
+    iMaintenant = instants.indexOf(t0);
+    etat.instant = instantVu = present ? iMaintenant : plusProche(instants, t);
+    document.body.style.setProperty('--date-donnees', `", données du ${dateEtHeure(t0)}"`);
+    dessiner();
   };
 
   const montrerInfo = (texte) => {
@@ -123,6 +209,23 @@ map.on('load', () => {
     if (info) minuteurInfo = setTimeout(montrerInfo, DUREE_INFO);
     dessiner();
   };
+
+  if (reglages) {
+    service = ouvrirService(reglages, {
+      surListe(reponse) {
+        const liste = associer(reponse);
+        recue = Date.now();
+        if (tempsEnCours) listeEnAttente = liste;
+        else appliquerListe(liste);
+        return liste.t0;
+      },
+      surImage: dessiner,
+      surPanne(message) {
+        panne = message;
+        dessiner();
+      },
+    });
+  }
 
   let vol; // destination de l'animation en cours
   map.on('moveend', () => { vol = undefined; });
@@ -277,6 +380,8 @@ map.on('load', () => {
         tempsEnCours = false;
         if (annule) etat.instant = instantDepart;
         dessiner();
+        if (listeEnAttente) appliquerListe(listeEnAttente);
+        listeEnAttente = undefined;
       },
     },
     zoom: {
@@ -297,6 +402,23 @@ map.on('load', () => {
   });
 
   hiver.addEventListener('change', dessiner);
+  document.addEventListener('visibilitychange', dessiner);
+
+  // Réglages du service. La page se recharge : la météo fictive et la vraie ne se mélangent jamais.
+  const formulaire = document.querySelector('#service');
+  document.querySelector('#fictive').hidden = formulaire.hidden = !!reglages;
+  document.querySelector('#vraie').hidden = !reglages;
+  document.querySelector('#vraie span').textContent = reglages?.adresse.replace(/^https?:\/\//, '') ?? '';
+  document.querySelector('#effacer-service').addEventListener('click', () => {
+    effacerReglages();
+    location.reload();
+  });
+  formulaire.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const { adresse, motDePasse } = formulaire.elements;
+    garderReglages({ adresse: normaliserAdresse(adresse.value), motDePasse: motDePasse.value.trim() });
+    location.reload();
+  });
   document.querySelector('#ouvrir-reglages').addEventListener('click', () => dialogues.reglages.showModal());
   // Provisoire : second accès à l'ajout de lieu, en plus du swipe vers le haut.
   document.querySelector('#ouvrir-ajout').addEventListener('click', () => {
