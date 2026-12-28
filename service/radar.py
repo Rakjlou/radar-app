@@ -42,14 +42,18 @@ def convertir(octets):
         ou = dict(fichier["where"].attrs)
 
     # Sans pluie ou sans mesure : 0. Le reste, en mm par 5 min, passe en mm/h.
-    sec = (brut == codage["undetect"]) | (brut == codage["nodata"])
-    pluie = np.where(sec, 0, brut * np.float32(codage["gain"] * 12))
+    pluie = brut * np.float32(codage["gain"] * 12)
+    pluie[(brut == codage["undetect"]) | (brut == codage["nodata"])] = 0
 
     projection = Proj(ou["projdef"].decode())
     x_ouest, y_nord = projection(ou["UL_lon"], ou["UL_lat"])
-    x, y = projection(*np.meshgrid(*grille.lon_lat(7)))
-    # UL est le coin du premier pixel, map_coordinates compte depuis son centre.
-    lignes = (y_nord - y) / ou["yscale"] - 0.5
-    colonnes = (x - x_ouest) / ou["xscale"] - 0.5
-    pluie = map_coordinates(pluie, [lignes, colonnes], order=1)
-    return instant.replace(tzinfo=timezone.utc), grille.coder_pluie(pluie)
+    lon, lat = grille.lon_lat(7)
+    niveaux = []
+    # Par bandes : les coordonnées de toute la grille d'un coup feraient la pointe de mémoire du service.
+    for bande in np.array_split(lat, 10):
+        x, y = projection(*np.meshgrid(lon, bande))
+        # UL est le coin du premier pixel, map_coordinates compte depuis son centre.
+        lignes = (y_nord - y) / ou["yscale"] - 0.5
+        colonnes = (x - x_ouest) / ou["xscale"] - 0.5
+        niveaux.append(grille.coder_pluie(map_coordinates(pluie, [lignes, colonnes], order=1)))
+    return instant.replace(tzinfo=timezone.utc), np.concatenate(niveaux)
