@@ -28,7 +28,7 @@ Style :
 | Couvert | gris plus dense, deux nuages superposés | comme au-dessus : sous la pluie, un seul gris |
 
 - [voulu] Seuils de pluie : faible dès 0,2 mm/h, modérée dès 2,5, forte dès 10 (guide de l'Organisation météorologique mondiale).
-- [voulu] Deux gris pour les nuages : léger dès 30 % de ciel couvert, plus dense quand au moins deux couches (basse, moyenne, haute) atteignent 30 % chacune. La météo fictive du prototype, sans couches, garde le seuil de 62,5 % en attendant les vraies données.
+- [voulu] Deux gris pour les nuages : léger dès 30 % de ciel couvert, plus dense quand au moins deux couches (basse, moyenne, haute) atteignent 30 % chacune. La météo fictive du prototype, sans couches, garde le seuil de 62,5 %.
 - Entre les deux gris, le changement de ton suffit : seul le bord extérieur des nuages a un trait. Une bande étroite de gris léger autour d'un ciel couvert reste sans motif.
 
 - [voulu] Peu de motifs identiques : ils sont bien espacés dans une grande zone, et chaque zone en a au moins un, même une petite poche, en réduit si la place manque.

@@ -4,6 +4,6 @@
   "scripts": {
     "start": "python3 -m http.server 8000",
     "test": "node --test",
-    "test:gestes": "node --test gestes.e2e.js"
+    "test:gestes": "node --test --test-concurrency=1 gestes.e2e.js service.e2e.js"
   }
 }
