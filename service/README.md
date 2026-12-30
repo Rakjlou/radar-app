@@ -62,7 +62,7 @@ Une image est un fichier, et sa présence est la seule mémoire du service. Date
 - `pluie/20261227T1345-piaf-passe-20261227T1340.webp` : ancienne prévision PIAF qui comble un trou du radar ;
 - `nuages/20261227T1345-arome-pi-20261227T1200.webp`.
 
-Toutes les conversions passent par le fil unique `archive.CONVERSION` : une seule image se calcule à la fois. Avec l'unité de `deploy/`, la mémoire monte à 280 Mo au premier démarrage, app ouverte, pour un plafond de 500 Mo.
+Toutes les conversions passent par le fil unique `archive.CONVERSION` : une seule image se calcule à la fois. Avec les réglages de `deploy/run.sh`, la mémoire monte à 280 Mo au premier démarrage, app ouverte, pour un plafond de 500 Mo.
 
 `archive.choisir(dossier, maintenant)` retient une image par instant, de −24 h à +96 h :
 
