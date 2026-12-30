@@ -1,0 +1,9 @@
+version = 1
+
+[build]
+run = "./service/deploy/build.sh"
+
+# Pas de [health] : sans mot de passe, le service répond 401 partout. rak vérifie qu'il accepte les connexions.
+[process.web]
+run = "exec ./service/deploy/run.sh"
+http = true
